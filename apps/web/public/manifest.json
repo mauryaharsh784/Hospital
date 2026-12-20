@@ -1,0 +1,10 @@
+{
+  "name": "Niramaya Care Hospital OS",
+  "short_name": "Niramaya Care",
+  "description": "Book appointments, track live OPD tokens, and access your digital medical records.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F8F9",
+  "theme_color": "#0D7A6F",
+  "icons": []
+}

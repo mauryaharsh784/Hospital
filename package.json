@@ -1,0 +1,29 @@
+{
+  "name": "niramaya-hospital-os",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Niramaya Care Hospital OS — Single-Hospital Intelligent Management System",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace=@niramaya/shared run build",
+    "build:api": "npm --workspace=@niramaya/api run build",
+    "build:web": "npm --workspace=@niramaya/web run build",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "dev:api": "npm --workspace=@niramaya/api run start:dev",
+    "dev:web": "npm --workspace=@niramaya/web run dev",
+    "db:generate": "npm --workspace=@niramaya/api run prisma:generate",
+    "db:migrate": "npm --workspace=@niramaya/api run prisma:migrate",
+    "db:seed": "npm --workspace=@niramaya/api run prisma:seed",
+    "test:api": "npm --workspace=@niramaya/api run test",
+    "test:web": "npm --workspace=@niramaya/web run test",
+    "test:e2e": "pwsh -NoProfile -File tests/run.ps1",
+    "test": "npm run test:api && npm run test:web",
+    "typecheck": "npm --workspace=@niramaya/shared run typecheck && npm --workspace=@niramaya/api run typecheck && npm --workspace=@niramaya/web run typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
