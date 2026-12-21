@@ -53,6 +53,9 @@ export default function WardsPage() {
   const { data } = useQuery<FloorMapResponse>({ queryKey: ['floor-map'], queryFn: () => apiFetch('/inpatient/floor-map') });
   const { data: mar = [] } = useQuery<MarItem[]>({ queryKey: ['mar-list'], refetchInterval:15000, queryFn: () => apiFetch('/inpatient/mar') });
 
+  const [floor,setFloor]=useState('');
+  const [ward,setWard]=useState('');
+  const wards=(data?.wards||[]).filter(w=>!floor||w.floor===floor);
   const beds = data?.wards.flatMap(w=>w.beds) ?? [];
   const active = beds.flatMap(b=>b.admissions).find(a=>a.id===selected);
   const care = useMutation({
@@ -85,8 +88,8 @@ export default function WardsPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Interactive Hospital Floor & Bed Map</h1>
-            <p className="text-sm text-slate-500">Atomic bed allocation prevents double booking. Updates broadcast live via WebSockets.</p>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Beds & inpatient care</h1>
+            <p className="text-sm text-slate-500">Hospital occupancy · {data?.summary.occupied} of {data?.summary.totalBeds} beds occupied</p>
           </div>
           {data && (
             <div className="flex flex-wrap gap-2 text-xs">
@@ -98,6 +101,10 @@ export default function WardsPage() {
           )}
         </div>
 
+        <div className="grid gap-3 sm:grid-cols-2">
+          <select aria-label="Floor" className="input" value={floor} onChange={e=>{setFloor(e.target.value);setWard('')}}><option value="">All floors</option>{Array.from(new Set(data?.wards.map(w=>w.floor))).map(f=><option key={f}>{f}</option>)}</select>
+          <select aria-label="Ward" className="input" value={ward} onChange={e=>setWard(e.target.value)}><option value="">All wards</option>{wards.map(w=><option value={w.id} key={w.id}>{w.name}</option>)}</select>
+        </div>
         {active && <form key={selected+action} className="card space-y-3 p-5" onSubmit={e=>{e.preventDefault();care.mutate(new FormData(e.currentTarget))}}>
           <h2 className="font-semibold">{active.patient.fullName} · {active.admissionNumber}</h2>
           <select aria-label="Care action" className="input" value={action} onChange={e=>choose(e.target.value)}>
@@ -124,7 +131,7 @@ export default function WardsPage() {
         {msg && <div className="rounded-xl bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">{msg}</div>}
 
         <div className="space-y-5">
-          {(data?.wards || []).map((w) => (
+          {wards.filter(w=>!ward||ward===w.id).map((w) => (
             <div key={w.id} className="card p-5">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
                 <div className="flex items-center gap-2">
@@ -140,7 +147,7 @@ export default function WardsPage() {
                   return (
                     <div key={bed.id} className={`rounded-2xl border p-3.5 ${BED_STYLES[bed.status] || ''}`}>
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-sm font-bold">{bed.bedCode}</span>
+                        <span className="font-mono text-sm font-bold"><BedDouble className="inline mr-1" size={18}/>{bed.bedCode}</span>
                         <span className="text-[10px] font-semibold uppercase">{bed.status}</span>
                       </div>
                       {adm ? (

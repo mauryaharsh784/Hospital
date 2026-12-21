@@ -6,7 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 
 assert.match(process.env.DATABASE_URL || '', /@127\.0\.0\.1:55436\/test[a-f0-9]{32}$/, 'Requires isolated test runner');
-const origin = 'http://127.0.0.1:4100';
+const origin = 'http://127.0.0.1:4410';
 const sessions = {};
 let calls = 0;
 const passed = [];
@@ -24,6 +24,8 @@ async function api(role, path, body, expected, method = body ? 'POST' : 'GET', e
   return data;
 }
 
+import {start as startInbox,otp,exercise} from './onboarding.mjs';
+await startInbox();
 const roles = {
   owner: 'operations/command-center', doctor: 'queue/stats/clinical',
   reception: 'patients', nurse: 'inpatient/mar', pharmacy: 'pharmacy/orders',
@@ -68,8 +70,9 @@ for (const path of ['departments','doctors','packages','faqs','testimonials','qu
 await api(null,'public/ambulance',{callerName:'Synthetic',callerPhone:'9000000011',pickupAddress:'Test'});
 await api(null,'public/feedback',{name:'Demo',rating:5,message:'Synthetic'});
 await api('doctor','auth/me');
+const verification=await otp(api,'9000000012');
 const [registered,walkIn] = await Promise.all([
-  api(null,'auth/register',{fullName:'Test A',phone:'9000000012',password:'Synthetic123'}),
+  api(null,'auth/register',{fullName:'Test A',code:verification,identifier:'9000000012',phone:'9000000012',password:'Synthetic123'}),
   api('reception','patients',{fullName:'Test B',phone:'9000000013'})
 ]);
 assert.notEqual(registered.user.patientMrn,walkIn.mrn);
@@ -317,11 +320,7 @@ const burst=await Promise.all(Array.from({length:16},async()=>{
   return performance.now()-start;
 }));
 console.log('Concurrent read burst 16, maximum ms',Math.max(...burst).toFixed(1));
-const {paths} = await api(null,'docs-json');
-const routes = Object.entries(paths).flatMap(([path,methods]) => Object.keys(methods).map(m => m+' '+path));
-const missing = routes.filter(r => !passed.some(p => new RegExp('^'+r.replace(/\{[^}]+\}/g,'[^/]+')+'$').test(p)));
-assert.deepEqual(missing,[]);
-console.log('PASS all',routes.length,'OpenAPI operations');
+await exercise(api,sessions,registered);
 console.log('PASS beds, payments, attendance, tasks');
 const times = [];
 for (let i=0; i<40; i++) {
@@ -335,3 +334,25 @@ console.log(calls,'HTTP checks, local read p95',times.sort((a,b)=>a-b)[37].toFix
 process.env.QA_APPOINTMENT = appointment.id;
 await import('./browser.mjs');
 
+
+// Let the existing IP code-request budget recover before the independent scenarios.
+await delay(61000);
+const {hospitals}=await import('./hospitals.mjs');
+const expiredDemo=await hospitals(api,sessions);
+const {paths} = await api(null,'docs-json');
+const routes = Object.entries(paths).flatMap(([path,methods]) => Object.keys(methods).map(m => m+' '+path));
+const missing = routes.filter(r => r!=='post /api/v1/auth/setup' && !passed.some(p => new RegExp('^'+r.replace(/\{[^}]+\}/g,'[^/]+')+'$').test(p)));
+assert.deepEqual(missing,[]);
+assert(routes.includes('post /api/v1/auth/setup'));
+console.log('PASS all',routes.length,'OpenAPI operations including isolated setup test');
+
+const cleanupDb=new PrismaClient()
+try{
+ for(let i=0;i<35;i++){
+   const [entry]=await cleanupDb.$queryRaw`SELECT 1 FROM pg_namespace WHERE nspname=${expiredDemo}`
+   if(!entry)break
+   if(i===34)throw Error('Expired demo schema retained')
+   await delay(1000)
+ }
+ console.log('PASS expired demo schema removed;',calls,'total HTTP checks')
+}finally{await cleanupDb.$disconnect()}

@@ -24,6 +24,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       status = exception.getStatus();
       const res = exception.getResponse();
       message = typeof res === 'string' ? res : (res as { message?: string | string[] }).message || exception.message;
+    } else if ((exception as {code?:string})?.code==='P2002'){
+      status=409;
+      message='A unique record already exists. Review the supplied details.';
+    } else if (request.path.includes('/auth/')){
+      this.logger.error('Account request failed');
     } else if (exception instanceof Error) {
       this.logger.error(`${request.method} ${request.url} -> ${exception.message}`, exception.stack);
     }

@@ -65,7 +65,7 @@ export class QueueService {
     }
 
     const doctor = await this.prisma.doctor.findUnique({
-      where: { id: input.doctorId },
+      where: { id: input.doctorId,employee:{user:{isActive:true,role:{code:{in:['DOCTOR','CHIEF_DOCTOR_OWNER']}}}} },
       include: { department: true, employee: true },
     });
     if (!doctor) throw new NotFoundException('Doctor not found');

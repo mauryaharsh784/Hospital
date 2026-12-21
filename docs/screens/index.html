@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Niramaya Care · Interface review</title>
+<style>
+@font-face{font-family:Inter;src:url(../../apps/web/public/fonts/inter.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:#f1f6f8;font:14px/1.5 Inter,Arial,sans-serif;color:#11334b}
+header{padding:16px 3%;background:#102f46;color:white;display:flex;gap:20px;flex-wrap:wrap;align-items:center;position:sticky;top:0}
+header div{margin-right:auto}strong{display:block;font-size:18px}small{color:#b7dadf}
+select,button{background:white;color:#13314b;padding:10px;border-radius:7px;border:0;font:inherit;cursor:pointer;max-width:100%}
+main{padding:0 2% 30px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
+h2{font-size:16px}h2 span{color:#087681}
+img{width:100%;max-width:1440px;display:block;margin:auto;border:1px solid #d0dfe6;border-radius:8px}
+nav{display:flex;gap:16px;padding:16px 2% 0;flex-wrap:wrap}a{color:#05676b}
+:focus-visible{outline:3px solid #40c5aa;outline-offset:2px}
+</style>
+<header><div><strong>Niramaya Care · Interface review</strong><small>Synthetic QA records · Open an image for full size</small></div>
+<button id="prev" aria-label="Previous screen">←</button><select id="screens" aria-label="Screen"></select><button id="next" aria-label="Next screen">→</button></header>
+<nav id="extras"></nav>
+<main><section><h2>Before</h2><a id="before"><img alt="Original interface"></a></section><section><h2><span>After</span></h2><a id="after"><img alt="Redesigned interface"></a></section></main>
+<script>
+const names={doctor:'Doctor',consult:'Consultation',owner:'Owner · Clinical',management:'Owner · Management',patients:'Patient directory',wards:'Wards',attendance:'QR attendance',reception:'Reception',nurse:'Nursing',patient:'Patient portal',pharmacy:'Pharmacy',lab:'Laboratory',radiology:'Radiology',accountant:'Accounts',hr:'HR',inventory:'Inventory',operations:'Service hub','hr-panel':'Employees and payroll','billing-panel':'Billing','tasks-panel':'Tasks','extended-panel':'Operations and audit','lab-panel':'Diagnostics',home:'Hospital website',login:'Sign in',book:'Booking','live-queue':'Token tracker','queue-display':'Waiting room'};
+const screens=document.querySelector('select');
+for(const [k,v] of Object.entries(names))screens.add(new Option(v,k));
+function render(){
+ const key=screens.value;
+ for(const id of ['before','after']){
+  const link=document.getElementById(id);
+  link.href=id+'/'+key+'.jpg';
+  link.firstElementChild.src=link.href;
+ }
+ const nav=document.querySelector('nav');
+ nav.replaceChildren();
+ function extra(name,src){const a=document.createElement('a');a.textContent=name;a.href='after/'+src+'.jpg';nav.append(a)}
+ extra('Dark appearance',key+'-dark');
+ if(['doctor','home','consult','management','login','patients','wards','attendance','patient'].includes(key)){extra('Tablet',key+'-768');extra('Mobile',key+'-390')}
+ if(key==='owner')extra('Settings','settings');
+ if(key==='nurse')extra('Notifications','notifications');
+ if(key==='patients')extra('Patient drawer','record');
+ if(key==='login')extra('Registration','register');
+ if(key==='home')extra('Hindi','hindi');
+ location.hash=key;
+ window.scrollTo(0,0);
+}
+if(Object.hasOwn(names,location.hash.slice(1)))screens.value=location.hash.slice(1);
+screens.onchange=render;
+for(const [k,n] of [['prev',-1],['next',1]])document.getElementById(k).onclick=()=>{screens.selectedIndex=(screens.selectedIndex+n+screens.length)%screens.length;render()};
+render();
+</script></html>

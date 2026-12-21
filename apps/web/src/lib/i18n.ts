@@ -23,7 +23,7 @@ export const DICT = {
     statWait: 'Avg Check-in Time',
     statEmergency: 'Emergency Response',
     statBeds: 'Modern Beds & ICU',
-    secDepts: 'Centers of Excellence',
+    secDepts: 'Clinical departments',
     secDoctors: 'Meet Our Specialists',
     secPackages: 'Preventive Health Packages',
     secTestimonials: 'Patient Stories',

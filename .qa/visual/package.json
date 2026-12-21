@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "axe-core": "^4.10.3",
+    "lighthouse": "^12.8.2"
+  }
+}

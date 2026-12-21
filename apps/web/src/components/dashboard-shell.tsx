@@ -1,5 +1,6 @@
 'use client';
 
+import { Brand } from './brand';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -19,7 +20,7 @@ import {
   Wifi,
   WifiOff,
   Search,
-  Bell,
+  Settings, Bell,
   Moon,
   Sun,
   Globe,
@@ -49,6 +50,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState(false);
   const [query, setQuery] = useState('');
   const [searchRes, setSearchRes] = useState<SearchResults | null>(null);
+  const preferences=React.useRef<HTMLDialogElement>(null);
   const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
@@ -75,6 +77,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       qc.invalidateQueries({ queryKey: ['floor-map'] });
       qc.invalidateQueries({ queryKey: ['pharmacy-orders'] });
       qc.invalidateQueries({ queryKey: ['lab-orders'] });
+      qc.invalidateQueries({ queryKey: ['rad-orders'] });
+      qc.invalidateQueries({ queryKey: ['pharm-inv'] });
+      qc.invalidateQueries({ queryKey: ['rev-summary'] });
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: ['tasks'] });
       qc.invalidateQueries({queryKey:['mar-list']});
@@ -124,6 +129,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         e.preventDefault();
         document.getElementById('dashboard-search')?.focus();
       }
+      if(e.key==='Escape'){setNotifOpen(false);setQuery('')}
       if (e.altKey && e.key.toLowerCase() === 'w' && user?.role === 'CHIEF_DOCTOR_OWNER') {
         e.preventDefault();
         setActiveWorkspace(activeWorkspace === 'clinical' ? 'management' : 'clinical');
@@ -152,10 +158,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
 
   const clinicalNav = [
-    { href: '/dashboard/operations?tab=tasks', label: 'Staff Tasks', icon: ClipboardList },
-    { href: '/dashboard', label: 'Live OPD & Queue', icon: LayoutDashboard },
-    { href: '/dashboard/patients', label: 'Patient 360', icon: Users },
-    { href: '/dashboard/wards', label: 'Wards, Beds & MAR', icon: BedDouble },
+    { href:'/dashboard',label:'Clinical overview',icon:LayoutDashboard },
+    { href:'/dashboard/operations?tab=tasks',label:'Staff tasks',icon:ClipboardList },
+    { href: '/dashboard/patients', label: 'Patients', icon: Users },
+    { href: '/dashboard/wards', label: 'Wards & nursing', icon: BedDouble },
     { href: '/dashboard/operations?tab=lab', label: 'Lab & Radiology', icon: FlaskConical },
     { href: '/dashboard/operations?tab=pharmacy', label: 'Pharmacy', icon: Pill },
     { href: '/dashboard/operations?tab=qr', label: 'QR Attendance', icon: QrCode },
@@ -163,6 +169,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const managementNav = [
     { href: '/dashboard', label: 'Command Center', icon: LayoutDashboard },
+    ...(canSwitchWorkspace?[{href:'/dashboard/accounts',label:'Employee accounts',icon:Users}]:[]),
+    { href: '/dashboard/operations?tab=pharmacy', label:'Medicine stock',icon:Pill },
     { href: '/dashboard/operations?tab=billing', label: 'Billing & Finance', icon: ReceiptIndianRupee },
     { href: '/dashboard/operations?tab=hr', label: 'HR & Payroll', icon: Users },
     { href: '/dashboard/operations?tab=qr', label: 'QR Attendance', icon: QrCode },
@@ -187,19 +195,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-[#F6F8F9] dark:bg-slate-950">
       {/* Sidebar */}
-      <aside className="no-print hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5 dark:border-slate-800">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-            <Activity className="h-5 w-5" />
-          </div>
-          <div className="leading-tight">
-            <div className="text-sm font-bold text-slate-900 dark:text-white">{t.brand}</div>
-            <div className="text-[11px] text-slate-500">
-              {activeWorkspace === 'management' ? t.managementWorkspace : t.clinicalWorkspace}
-            </div>
-          </div>
-        </div>
-
+      <aside className="rail no-print hidden lg:flex">
+        <Brand hi={lang==='hi'}/>
+        <div className="rail-title">{activeWorkspace==='management'?t.managementWorkspace:t.clinicalWorkspace}</div>
         {/* Single-account Workspace Switcher for Chief Doctor / Owner */}
         {canSwitchWorkspace && (
           <div className="border-b border-slate-100 p-3 dark:border-slate-800">
@@ -216,13 +214,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex-1 space-y-1 p-3" aria-label="Workspace">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href.split('?')[0];
             return (
               <Link
-                key={item.label}
+                key={item.label} aria-current={active&&!item.href.includes('?')?'page':undefined}
                 href={item.href}
                 className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                   active && !item.href.includes('?')
@@ -237,7 +235,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t border-slate-100 p-4 dark:border-slate-800">
+        <button className="flex items-center gap-3 p-5" onClick={()=>preferences.current?.showModal()}><Settings size={17}/>Settings</button>
+        <div className="rail-profile">
           <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">{user.fullName}</div>
           <div className="text-xs text-slate-500">{ROLE_LABELS[user.role]?.[lang] || user.role}</div>
           <button
@@ -255,7 +254,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="flex flex-1 flex-col min-w-0">
         <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
-          <div className="relative min-w-0 flex-1 max-w-md">
+          <div className="relative min-w-0 flex-1 max-w-md searchbox">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               value={query}
@@ -275,6 +274,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     ))}
                   </div>
                 )}
+                {searchRes.doctors.map(d=><p className="px-2 py-1" key={d.id}>{d.employee.user.fullName} · {d.department.name}</p>)}
                 {searchRes.medicines.length > 0 && (
                   <div>
                     <div className="px-2 pb-1 text-[10px] font-semibold uppercase text-slate-400">Medicines</div>
@@ -293,7 +293,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2">
             <span className={`badge hidden sm:inline-flex ${connected ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-50 text-amber-700'}`}>
               {connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-              {connected ? 'Live Sync' : 'Reconnecting'}
+              {connected ? 'Connected' : 'Connecting…'}
             </span>
             <button onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="btn-secondary p-2 text-xs" aria-label="Toggle language">
               <Globe className="h-4 w-4" />
@@ -302,12 +302,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             <div className="relative">
-              <button onClick={() => setNotifOpen(!notifOpen)} className="btn-secondary relative p-2" aria-label="Notifications">
+              <button onClick={() => setNotifOpen(!notifOpen)} className="btn-secondary relative p-2" aria-expanded={notifOpen} aria-label="Notifications">
                 <Bell className="h-4 w-4" />
                 {unread > 0 && <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white">{unread}</span>}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-32px)] rounded-2xl border border-slate-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900">
                   <div className="border-b border-slate-100 pb-2 text-xs font-bold dark:border-slate-800">Notifications</div>
                   <div className="mt-2 max-h-64 space-y-2 overflow-y-auto text-xs">
                     {notifications.length === 0 ? (
@@ -331,11 +331,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <nav aria-label="Mobile workspace" className="flex gap-2 overflow-x-auto bg-white p-3 dark:bg-slate-900 lg:hidden">
+        <nav id="mobile-nav" aria-label="Mobile workspace" className="flex gap-2 overflow-x-auto bg-white p-3 dark:bg-slate-900 lg:hidden">
+          {canSwitchWorkspace && <button className="btn-secondary shrink-0" onClick={()=>{setActiveWorkspace(activeWorkspace==='clinical'?'management':'clinical');router.push('/dashboard')}}>{activeWorkspace==='clinical'?'Management':'Clinical'}</button>}
           {navItems.map(item => <Link className="btn-secondary shrink-0 text-xs" key={item.href} href={item.href}>{item.label}</Link>)}
+          <button className="btn-secondary shrink-0" onClick={()=>preferences.current?.showModal()}>Settings</button>
           <button className="btn-secondary shrink-0" onClick={() => logout()}>Sign out</button>
         </nav>
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <dialog ref={preferences} className="drawer" aria-label="Workspace settings">
+          <div className="stack">
+            <div className="between"><h2>Workspace settings</h2><button className="btn-secondary" onClick={()=>preferences.current?.close()}>Close</button></div>
+            <section className="card inset"><h3>{user.fullName}</h3>{ROLE_LABELS[user.role][lang]}</section>
+            <Link className="btn-secondary" href="/account">Account & password</Link>
+            <label>Navigation language<select className="input mt-2" value={lang} onChange={e=>setLang(e.target.value==='hi'?'hi':'en')}><option value="en">English</option><option value="hi">हिंदी</option></select></label>
+            <button className="btn-secondary" aria-pressed={dark} onClick={toggleDark}>Dark mode · {dark?'On':'Off'}</button>
+            <p>These display choices are saved in this browser. Some clinical and administrative text is available only in English.</p>
+            <section className="card inset"><h3>Keyboard shortcuts</h3><p>Ctrl + K · Search</p>{canSwitchWorkspace&&<p>Alt + W · Switch workspace</p>}<p>Esc · Dismiss panel</p></section>
+          </div>
+        </dialog>
+        <main className="desk">{user?.hospital&&user.hospital.id!=='legacy'&&<div className="hospital-banner">{user.hospital.name} {user.hospital.expires&&<> · Synthetic demo only · No real information · Ends {new Date(user.hospital.expires).toLocaleTimeString()} · <a href="/demo">Try another role</a></>}</div>}
           {user.role==='NURSE' && due>0 && <div role="status" className="mb-4 rounded-xl bg-amber-100 p-3 text-sm font-semibold text-amber-950">
             <Link href="/dashboard/wards">{due} medication reminders due · Review MAR</Link>
           </div>}

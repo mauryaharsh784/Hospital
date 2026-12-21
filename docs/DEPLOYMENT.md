@@ -1,5 +1,7 @@
 # Deployment & Operations Guide
 
+**Multi-hospital revision** · See [hospital registration, isolation, audit and Windows setup](HOSPITALS.md). The earlier single-hospital setup applies to the legacy workspace. New owners use verified hospital registration.
+
 ## 1. Docker Compose (Recommended for Single Hospital)
 
 ```bash

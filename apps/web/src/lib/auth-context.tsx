@@ -3,11 +3,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { RoleName } from '@niramaya/shared';
-import { apiFetch, getAccessToken, setTokens, clearTokens } from './api';
+import { bindHome,apiFetch, renewSession, getAccessToken, setTokens, clearTokens } from './api';
 import { disconnectRealtimeSocket } from './socket';
 import { Lang } from './i18n';
 
 export interface SessionUser {
+  hospital?:{id:string;name:string;expires:string|null}; onboarding?:boolean;
   id: string;
   fullName: string;
   email: string | null;
@@ -32,7 +33,7 @@ interface AuthContextValue {
   toggleDark: () => void;
   activeWorkspace: 'clinical' | 'management';
   setActiveWorkspace: (w: 'clinical' | 'management') => void;
-  login: (identifier: string, password: string) => Promise<SessionUser>;
+  login: (identifier: string, password: string, remember?:boolean) => Promise<SessionUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle('dark', savedDark);
   }, []);
 
+  useEffect(()=>{document.documentElement.lang=lang},[lang]);
   const setLang = (l: Lang) => {
     setLangState(l);
     window.localStorage.setItem('nch_lang', l);
@@ -69,7 +71,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // Synthetic tours accept predefined choices only. Disable free-text and uploads on clinical screens.
+  useEffect(()=>{
+    if(!user?.hospital?.expires)return;
+    const protect=()=>{
+      if(!/^\/(dashboard|patient|book|account)(\/|$)/.test(location.pathname))return;
+      document.querySelectorAll<HTMLInputElement>('textarea,input:not([type=checkbox],[type=radio],[type=date],[type=time],[type=button],[type=submit])').forEach(el=>{
+        el.disabled=true;el.title='Free text and uploads are disabled during the synthetic tour.'
+      })
+    }
+    const observer=new MutationObserver(protect);
+    observer.observe(document.body,{childList:true,subtree:true});protect()
+    return ()=>observer.disconnect()
+  },[user?.hospital?.expires])
   const refreshUser = useCallback(async () => {
+    if(!getAccessToken()&&window.localStorage.getItem('nch_session_present')){
+      try{await renewSession()}catch{clearTokens()}
+    }
     const token = getAccessToken();
     if (!token) {
       setUser(null);
@@ -79,9 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await apiFetch<SessionUser>('/auth/me');
       setUser(me);
-      if (['ACCOUNTANT', 'HR_MANAGER', 'INVENTORY_MANAGER'].includes(me.role)) {
-        setActiveWorkspace('management');
-      }
+      setActiveWorkspace(['ACCOUNTANT','HR_MANAGER','INVENTORY_MANAGER'].includes(me.role)?'management':'clinical');
     } catch {
       clearTokens();
       setUser(null);
@@ -90,18 +106,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(()=>{
+    const sync=(e:StorageEvent)=>{
+      if(e.key==='nch_session_present'){
+        disconnectRealtimeSocket();cache.clear();setUser(null);
+        if(!e.newValue)clearTokens();
+        else window.location.replace('/');
+      }
+    };
+    window.addEventListener('storage',sync);
+    return ()=>window.removeEventListener('storage',sync);
+  },[cache]);
   useEffect(() => {
     refreshUser();
   }, [refreshUser]);
 
-  const login = async (identifier: string, password: string): Promise<SessionUser> => {
-    const res = await apiFetch<{ accessToken: string; refreshToken: string; user: SessionUser }>(
+  const login = async (identifier: string, password: string, remember?:boolean): Promise<SessionUser> => {
+    const res = await apiFetch<{ accessToken: string; user: SessionUser }>(
       '/auth/login',
-      { method: 'POST', body: JSON.stringify({ identifier, password }) },
+      { method: 'POST', body: JSON.stringify({ identifier, password,browser:true,remember:!!remember }) },
     );
     cache.clear();
     setActiveWorkspace(['ACCOUNTANT', 'HR_MANAGER', 'INVENTORY_MANAGER'].includes(res.user.role) ? 'management' : 'clinical');
-    setTokens(res.accessToken, res.refreshToken);
+    bindHome(res.user.hospital?.id||'legacy');
+    setTokens(res.accessToken);
     setUser(res.user);
     disconnectRealtimeSocket();
     return res.user;

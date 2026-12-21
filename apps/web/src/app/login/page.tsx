@@ -1,32 +1,30 @@
 'use client';
+import {AccessSide,HospitalLinks} from '@/components/access-side';
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Brand } from '@/components/brand';
 import Link from 'next/link';
-import { Activity, ShieldCheck, AlertCircle, UserPlus, LogIn } from 'lucide-react';
+import { Eye,EyeOff, UserRound, Stethoscope,Users,Building2,ShieldCheck, AlertCircle, UserPlus, LogIn } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
-import { apiFetch, setTokens } from '@/lib/api';
+import { AccessFlow } from '@/components/access-flow';
 
-const DEMO_ACCOUNTS = [
-  { label: 'Chief Doctor / Owner', email: 'owner@niramaya.demo' },
-  { label: 'Doctor', email: 'doctor@niramaya.demo' },
-  { label: 'Receptionist', email: 'reception@niramaya.demo' },
-  { label: 'Nurse', email: 'nurse@niramaya.demo' },
-  { label: 'Pharmacist', email: 'pharmacy@niramaya.demo' },
-  { label: 'Lab Technician', email: 'lab@niramaya.demo' },
-  { label: 'Accountant', email: 'accountant@niramaya.demo' },
-  { label: 'HR Manager', email: 'hr@niramaya.demo' },
-  { label: 'Inventory Mgr', email: 'inventory@niramaya.demo' },
-  { label: 'Patient (Demo)', email: 'patient@niramaya.demo' },
-];
+import {HospitalPicker} from '@/components/hospital-picker';
 
+function CreatedNotice(){
+ const [created,set]=useState(false)
+ React.useEffect(()=>{set(new URLSearchParams(location.search).has('created'))},[])
+ return created?<p className="hospital-banner" role="status">Hospital created. Sign in to configure your workspace.</p>:null
+}
 export default function LoginPage() {
-  const { login, refreshUser } = useAuth();
+  const { login } = useAuth();
   const router = useRouter();
+  const [role,pick]=useState('Patient');
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [identifier, setIdentifier] = useState('');
+  const [visible,show] = useState(false);
   const [password, setPassword] = useState('');
-  const [regForm, setRegForm] = useState({ fullName: '', phone: '', email: '', password: '' });
+  const [remember,setRemember]=useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,8 +33,8 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      const user = await login(identifier, password);
-      router.push(user.role === 'PATIENT' ? '/patient' : '/dashboard');
+      const user = await login(identifier, password,remember);
+      router.push(user.onboarding?'/onboarding':user.role === 'PATIENT' ? '/patient' : '/dashboard');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -44,39 +42,15 @@ export default function LoginPage() {
     }
   };
 
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await apiFetch<{ accessToken: string; refreshToken: string }>('/auth/register', {
-        method: 'POST',
-        body: JSON.stringify(regForm),
-      });
-      setTokens(res.accessToken, res.refreshToken);
-      await refreshUser();
-      router.push('/patient');
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
-    <div className="min-h-screen bg-[#F6F8F9] dark:bg-slate-950 flex flex-col items-center justify-center px-4 py-10">
-      <Link href="/" className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
-          <Activity className="h-5 w-5" />
-        </div>
-        <div>
-          <div className="text-base font-bold text-slate-900 dark:text-white">Niramaya Care Hospital</div>
-          <div className="text-xs text-slate-500">One login · Role-secured access</div>
-        </div>
-      </Link>
-
-      <div className="grid w-full max-w-4xl gap-6 lg:grid-cols-12">
-        <div className="card p-6 sm:p-8 lg:col-span-7">
+    <div className="auth">
+      <AccessSide/>
+      <main><div className="auth-box">
+        <Brand/>
+        <h1>{mode==='login'?'Welcome back':'Create your account'}</h1>
+        <p>{mode==='login'?'Sign in to access your care or staff workspace.':'Register to book visits and access your records.'}</p>
+          <CreatedNotice/>
           <div className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             <button
               type="button"
@@ -94,8 +68,13 @@ export default function LoginPage() {
             </button>
           </div>
 
+          {mode==='login'&&<>
+          <div className="role-access" aria-label="Choose sign-in view">{['Patient','Doctor','Staff','Owner'].map((r,i)=><button type="button" key={r} aria-pressed={role===r} onClick={()=>pick(r)}>{React.createElement([UserRound,Stethoscope,Users,Building2][i],{size:17})}{r}</button>)}</div>
+          <small>{role==='Owner'?'Chief doctor or hospital owner':role==='Patient'?'Patient portal':role+' workspace'} · Use your registered credentials.</small>
+          <HospitalPicker/></>}
+
           {error && (
-            <div className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+            <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
               <AlertCircle className="h-4 w-4 shrink-0" /> {error}
             </div>
           )}
@@ -103,87 +82,45 @@ export default function LoginPage() {
           {mode === 'login' ? (
             <form onSubmit={handleLogin} className="mt-6 space-y-4">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">Email or Phone Number</label>
+                <label htmlFor="login-id" className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">Email or Phone Number</label>
                 <input
                   required
-                  value={identifier}
+                  id="login-id" aria-label="Email or phone" autoComplete="username" value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="owner@niramaya.demo or phone"
+                  placeholder="Email address or phone"
                   className="input"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">Password</label>
-                <input
+                <label htmlFor="login-pass" className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">Password</label>
+                <div className="secret-input"><input
                   required
-                  type="password"
-                  value={password}
+                  type={visible?'text':'password'} autoComplete="current-password"
+                  id="login-pass" aria-label="Password" value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
                   className="input"
-                />
+                /><button type="button" aria-pressed={visible} onClick={()=>show(!visible)}>{visible?<EyeOff/>:<Eye/>}<span className="sr-only">{visible?'Hide':'Show'} password</span></button></div>
               </div>
+              <div className="between account-links"><label className="flex items-center gap-2"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Remember me</label><Link href="/forgot-password">Forgot password?</Link></div>
               <button disabled={busy} type="submit" className="btn-primary w-full py-3">
-                {busy ? 'Authenticating...' : 'Continue to Portal'}
+                {busy ? 'Signing in…' : 'Sign in'}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleRegister} className="mt-6 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Full Name</label>
-                <input required value={regForm.fullName} onChange={(e) => setRegForm({ ...regForm, fullName: e.target.value })} className="input" />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Phone</label>
-                  <input required value={regForm.phone} onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })} className="input" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Email (optional)</label>
-                  <input type="email" value={regForm.email} onChange={(e) => setRegForm({ ...regForm, email: e.target.value })} className="input" />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Password (min 8 chars)</label>
-                <input required minLength={8} type="password" value={regForm.password} onChange={(e) => setRegForm({ ...regForm, password: e.target.value })} className="input" />
-              </div>
-              <button disabled={busy} type="submit" className="btn-primary w-full py-3">
-                {busy ? 'Creating Account...' : 'Create Patient Account'}
-              </button>
-            </form>
+            <AccessFlow mode="register"/>
           )}
 
+          <Link className="btn-secondary mt-4 w-full" href="/accept-invitation">Doctor & staff · Accept invitation</Link>
+          <div className="between account-links mt-4"><Link href="/forgot-login">Forgot login ID?</Link></div><div className="mobile-entry"><HospitalLinks/></div>
           <div className="mt-6 flex items-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800">
             <ShieldCheck className="h-4 w-4 text-brand-600 shrink-0" />
-            Protected by server-side RBAC, rotating refresh tokens & audit logging.
+            Sign out when you finish on a shared device.
           </div>
         </div>
 
-        {/* Clearly labeled synthetic demo role helper */}
-        <div className="card p-6 lg:col-span-5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-brand-600">Synthetic Demo Accounts</div>
-          <p className="mt-1 text-xs text-slate-500">
-            Click a role to prefill its seeded demo email. Seeded password uses <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">DEMO_SEED_PASSWORD</code> (default: <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">Demo@12345</code>).
-          </p>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setIdentifier(acc.email);
-                  setPassword('Demo@12345');
-                }}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-left text-xs transition hover:border-brand-500 hover:bg-brand-50/50 dark:border-slate-700 dark:hover:bg-slate-800"
-              >
-                <div className="font-semibold text-slate-900 dark:text-white">{acc.label}</div>
-                <div className="truncate text-[10px] text-slate-400">{acc.email}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+
+      </main>
     </div>
   );
 }

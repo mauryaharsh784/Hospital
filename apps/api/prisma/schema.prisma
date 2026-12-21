@@ -205,6 +205,9 @@ model User {
   fullName           String
   preferredLanguage  String                   @default("en")
   isActive           Boolean                  @default(true)
+  authVersion        Int                      @default(0)
+  verifiedContact    String?
+  deniedPermissions  String[]                 @default([])
   mfaEnabled         Boolean                  @default(false)
   mfaSecretEncrypted String?
   roleId             String
@@ -228,6 +231,7 @@ model RefreshToken {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash String    @unique
   deviceInfo String?
+  authVersion Int @default(0)
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
@@ -1233,4 +1237,52 @@ model Faq {
   answer     String
   answerHi   String
   sortOrder  Int    @default(0)
+}
+
+model AuthChallenge {
+  key String @id
+  digest String
+  userId String?
+  version Int?
+  attempts Int @default(0)
+  expiresAt DateTime
+  sentAt DateTime @default(now())
+  usedAt DateTime?
+}
+
+model StaffInvitation {
+  id String @id @default(cuid())
+  email String @unique
+  fullName String
+  phone String
+  role RoleCode
+  departmentId String
+  digest String? @unique
+  expiresAt DateTime
+  sentAt DateTime @default(now())
+  status String @default("INVITED")
+  passwordHash String?
+  qualification String?
+  registrationNumber String?
+  specialization String?
+  document Bytes?
+  employeeId String? @unique
+  updatedAt DateTime @updatedAt
+}
+
+// Platform catalog only. Tenant schemas contain the hospital domain models above.
+model Workspace {
+  id String @id
+  name String
+  registration String? @unique
+  status String @default("PROVISIONING")
+  expires DateTime? @db.Timestamptz(6)
+  created DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model PlatformEvent {
+  id BigInt @id @default(autoincrement())
+  workspace String
+  action String
+  created DateTime @default(now()) @db.Timestamptz(6)
 }

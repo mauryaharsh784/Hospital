@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './system.css';
+import './enterprise.css';
 import { Providers } from '@/components/providers';
 
 export const metadata: Metadata = {
-  title: 'Niramaya Care Hospital — Intelligent Hospital Operating System',
+  title: 'Niramaya Care Hospital — Appointments and care',
   description:
     'Book OPD appointments online, track live tokens without waiting-room confusion, and access verified prescriptions & reports securely.',
   manifest: '/manifest.json',

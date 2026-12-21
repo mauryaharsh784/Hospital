@@ -19,15 +19,16 @@ export class PublicService {
   }
 
   async getDoctors(departmentId?: string) {
-    return this.prisma.doctor.findMany({
-      where: departmentId ? { departmentId } : undefined,
+    const doctors=await this.prisma.doctor.findMany({
+      where: {departmentId:departmentId||undefined,employee:{user:{isActive:true,role:{code:{in:['DOCTOR','CHIEF_DOCTOR_OWNER']}}}}},
       include: {
-        employee: { select: { user: { select: { fullName: true } } } },
+        employee: { select: { qualification:true, user: { select: { fullName: true,email:true } } } },
         department: { select: { id: true, name: true, nameHi: true, code: true } },
         schedules: { where: { isActive: true }, orderBy: { dayOfWeek: 'asc' } },
       },
       orderBy: { experienceYears: 'desc' },
     });
+    return doctors.map(({employee,...doctor})=>({...doctor,synthetic:employee.user.email?.endsWith('@niramaya.demo')??false,employee:{qualification:employee.qualification,user:{fullName:employee.user.fullName}}}));
   }
 
   async getPackages() {

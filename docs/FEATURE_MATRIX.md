@@ -1,6 +1,47 @@
 # Feature Completion Matrix & Known Limitations
 
-## Requirements review on 2026-12-20
+**Multi-hospital revision** · See [hospital registration, isolation, audit and Windows setup](HOSPITALS.md). The earlier single-hospital setup applies to the legacy workspace. New owners use verified hospital registration.
+
+## Authentication and onboarding · 21 December 2026
+
+See [Account access and onboarding](ACCOUNT_ACCESS.md) for setup, employee approvals and recovery, with synthetic screenshots.
+
+| Area | Working features | Operational limits |
+|---|---|---|
+| Sign-in | All 11 roles, email and phone, password visibility, Remember me, cookie rotation and role redirects | Same-site browser deployment required. Configure trusted origins and HTTPS. |
+| Patients | Code verification before registration, linked profile and MRN | SMS or email delivery credentials required. Registration and recovery use the verified channel. |
+| Owner | Private setup secret, single-owner lock, first-install roles and permissions, existing owner preserved | Setup cannot replace an existing owner. |
+| Employees | Nine staff roles invited by owner, application and PDF review, approval, rejection, resend, employee editor, per-role permission restrictions and activation controls | Credentials need human review. Existing doctor records keep their clinical type. |
+| Recovery | Expiring single-use codes, resend cooldown, attempt limits, audit, password change and prior-session invalidation | Resend and Twilio delivery unverified externally. Owner can hand over an invitation privately when email is unavailable. |
+
+## Frontend revision · 21 December 2026
+
+The [UI review](UI_REVIEW.md) maps the design brief to working screens, [comparison gallery](screens/index.html) and limitations. This revision retains the existing service contracts.
+
+| Area | Current frontend | Remaining limits |
+|---|---|---|
+| Public and access | Self-hosted fonts, hospital identity, illustrated homepage, token and booking actions, split authentication, password control, explicit demo flag | Verified hospital phone requires configuration. No verified testimonials supplied. Partial Hindi coverage. |
+| Clinician and management | Queue filters and actions, clinical priorities, three-panel consultation, sparse-history handling, permission-filtered navigation, workforce, inventory and finance views | Follow-up list reflects bookings. No independent longitudinal reminders service. Multi-day chart rendering still needs populated history. |
+| Patient and wards | Searchable directory, scoped profile display, recent visits, verified summaries, billing, floor and ward selection, preserved care actions | No standalone file archive, actual floor-plan geometry or new server-side authorization. |
+| Operations and HR | Shift summary, employee search, leave forms, payroll review, separate diagnostic worklists, responsive service controls, settings and notifications | Attendance feed capped at 100 punches. Approval controls update existing records. No payment gateway or employee provisioning added. |
+| QA | Isolated browser captures, six widths, light and dark appearances, Hindi and keyboard checks | Browser coverage is sampled. No certification or physical device test. |
+
+## Earlier assessment on 21 December 2026
+
+See the [requirement-by-requirement audit](REQUIREMENT_AUDIT.md) for implementation evidence, role coverage and unresolved items. The [test report](TEST_REPORT.md) identifies which workflows have execution evidence. No separate original master prompt was available. The assessments below use REQUIREMENTS.md and the role matrix.
+
+| Priority | Current implementation | Limits |
+|---|---|---|
+| Camera attendance | HR and owner station, rotating signed QR, camera scan, local decoding, explicit punch action, replay rejection, track cleanup and error feedback | Synthetic video only. Physical camera and HTTPS deployment pending. |
+| Workforce | Latest punch, staff history scope, break sequence, shift reassignment, audit, employee notification and duty counts | Payroll generation, full employee lifecycle, daily rosters, corrections UI and overnight reconciliation remain partial. |
+| Inpatient and nursing | Transfers with bed locks, rounds, handover tasks, discharge drafts and review, cancellation of open MAR at discharge | No structured nurse-to-nurse acceptance, ICU chart or complete admission UI. |
+| Medication | Future single-dose scheduling from approved or dispensed Rx, due indicators, MAR actions and nurse dashboard reminders | Open session required. No recurrence or escalations. |
+| Role workspaces | Permission-filtered tabs, mobile navigation, specialist routing, notification read controls, clinical task filtering | Incomplete department and assignment scoping, preferences and patient notifications. |
+| Patient, pharmacy, diagnostics, finance | QR patient reference, batch chooser, lab draft and release controls, radiology report form, refund-adjusted totals | See audit for open document, delegation, purchasing, POS, verification and billing work. |
+| Interface and accessibility | Added form labels, focus styles, reduced motion and responsive navigation | No WCAG certification or full visual review. |
+| Devices and load | Chrome width checks, concurrent reads, overlapping Socket.IO rooms, outbox row lock | No device lab, sustained stress, crash recovery or multi-replica verification. |
+
+## Earlier review on 2026-12-20
 
 The following review supersedes the original checklist below. It separates demonstrated workflows from open requirements. A successful API operation covers one or more scenarios. It does not establish every state transition, permission combination or UI action.
 

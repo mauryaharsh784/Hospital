@@ -89,7 +89,7 @@ function OperationsContent() {
     queryFn: () => apiFetch('/hr/employees'),
     enabled: can('hr:employees') && tab === 'hr',
   });
-  const { data: attendance = [] } = useQuery<Array<{ id: string; action: string; punchedAt: string; isLate: boolean; workingMinutes?: number; employee: { user: { fullName: string } } }>>({
+  const { data: attendance = [] } = useQuery<Array<{ id: string; employeeId:string; workDate:string; action: string; punchedAt: string; isLate: boolean; workingMinutes?: number; employee: { user: { fullName: string } } }>>({
     queryKey: ['attendance'],
     queryFn: () => apiFetch('/hr/attendance'),
     enabled: tab === 'qr',
@@ -147,9 +147,30 @@ function OperationsContent() {
         method: 'POST',
         body: JSON.stringify({ invoiceId: id, amountMinor, method: 'CASH', idempotencyKey: `ui-${id}-${amountMinor}` }),
       }),
-    onSuccess: () => { notify('Payment recorded with idempotency lock.'); qc.invalidateQueries({ queryKey: ['invoices'] }); qc.invalidateQueries({ queryKey: ['rev-summary'] }); },
+    onSuccess: () => { notify('Payment recorded.'); qc.invalidateQueries({ queryKey: ['invoices'] }); qc.invalidateQueries({ queryKey: ['rev-summary'] }); },
   });
 
+  const [staffSearch,findStaff]=useState('');
+  const payroll=useQuery<{id:string;periodMonth:string;netMinor:number;status:'DRAFT'|'VERIFIED'|'APPROVED'|'PAID';employee:{user:{fullName:string}}}[]>({
+    queryKey:['payroll',user?.id],queryFn:()=>apiFetch('/hr/payroll'),enabled:can('payroll:manage')&&['hr','billing'].includes(tab)
+  });
+  const review=useMutation({
+    mutationFn:({id,status}:{id:string;status:string})=>apiFetch('/hr/payroll/'+id+'/status',{method:'PATCH',body:JSON.stringify({status})}),
+    onSettled:()=>qc.invalidateQueries({queryKey:['payroll']})
+  });
+  const staffTab=(tab==='qr'||tab==='hr')&&!!user?.employeeId;
+  const {data:me}=useQuery<{shift?:{name:string;startTime:string;endTime:string}}>({queryKey:['shift',user?.id],queryFn:()=>apiFetch('/auth/me'),enabled:staffTab});
+  const leaves=useQuery<{id:string;employeeId:string;employee:{user:{fullName:string}};leaveType:string;startDate:string;endDate:string;reason:string;status:string}[]>({queryKey:['leave',user?.id],queryFn:()=>apiFetch('/hr/leaves'),enabled:staffTab});
+  const leave=useMutation({
+    mutationFn:({id,body}:{id?:string;body:object})=>apiFetch('/hr/leaves'+(id?'/'+id:''),{method:id?'PATCH':'POST',body:JSON.stringify(body)}),
+    onSuccess:()=>{notify('Leave record saved.');qc.invalidateQueries({queryKey:['leave']})}
+  });
+  const now=new Date(Date.now()+19800000);
+  const today=now.toISOString().slice(0,10);
+  const monday=new Date(now.getTime()-(now.getUTCDay()+6)%7*86400000).toISOString().slice(0,10);
+  const mine=attendance.filter(a=>a.employeeId===user?.employeeId);
+  const punches=mine.filter(a=>a.workDate===today);
+  const hours=(from:string)=>(mine.reduce((n,a)=>a.workDate>=from&&a.workDate<=today&&a.action==='CHECK_OUT'?n+(a.workingMinutes||0):n,0)/60).toFixed(1);
   const tabs: Array<{ id: Tab; label: string; icon: React.ElementType }> = [
     { id: 'pharmacy', label: 'Pharmacy', icon: Pill },
     { id: 'lab', label: 'Lab & Radiology', icon: FlaskConical },
@@ -162,7 +183,8 @@ function OperationsContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+      <header><span className="eyebrow">Hospital services</span><h1>{tabs.find(t=>t.id===tab)?.label}</h1></header>
+      <nav aria-label="Service areas" className="service-tabs">
         {tabs.filter(t => ({
           pharmacy: can('pharmacy:inventory'), lab: can('lab:order','lab:process','radiology:report'),
           billing: can('billing:read'), hr: can('hr:employees'), qr: can('attendance:qr'),
@@ -171,8 +193,8 @@ function OperationsContent() {
           const Icon = t.icon;
           return (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
+              key={t.id} aria-pressed={tab===t.id}
+              onClick={() => {setTab(t.id);window.history.replaceState(null,'','?tab='+t.id)}}
               className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                 tab === t.id ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300'
               }`}
@@ -181,7 +203,7 @@ function OperationsContent() {
             </button>
           );
         })}
-      </div>
+      </nav>
 
       {toast && (
         <div role="status" className="rounded-xl bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">{toast}</div>
@@ -247,8 +269,8 @@ function OperationsContent() {
       )}
 
       {tab === 'lab' && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div className="card p-5">
+        <div className={can('lab:order','lab:process','lab:verify')&&can('radiology:order','radiology:report')?'grid gap-5 lg:grid-cols-2':'grid gap-5'}>
+          <div hidden={!can("lab:order","lab:process","lab:verify")} className="card p-5 last:col-span-full">
             <h2 className="text-sm font-bold">Laboratory Queue</h2>
             <div className="mt-3 space-y-2 text-xs">
               {labOrders.length === 0 ? <div className="text-slate-400">No active lab orders.</div> : labOrders.map((o) => (
@@ -285,12 +307,12 @@ function OperationsContent() {
               ))}
             </div>
           </div>
-          <div className="card p-5">
+          <div hidden={!can("radiology:order","radiology:report")} className="card p-5">
             <h2 className="text-sm font-bold">Radiology & Imaging Queue</h2>
             <div className="mt-3 space-y-2 text-xs">
-              {radOrders.length === 0 ? <div className="text-slate-400">No radiology orders yet. (DICOM/PACS adapter boundary ready.)</div> : radOrders.map((o) => (
-                <div key={o.id} className="flex items-center justify-between rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
-                  {can('radiology:report') && o.status==='PENDING' && <form className="space-y-2" onSubmit={e=>{
+              {radOrders.length === 0 ? <div className="text-slate-400">No radiology orders yet.</div> : radOrders.map((o) => (
+                <div key={o.id} className="flex flex-wrap gap-2 items-center justify-between rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
+                  {can('radiology:report') && o.status==='PENDING' && <form className="order-last w-full space-y-2" onSubmit={e=>{
                     e.preventDefault();
                     workflow.mutate({path:'/diagnostics/radiology/orders/'+o.id+'/report',method:'PUT',body:Object.fromEntries(new FormData(e.currentTarget))});
                   }}>
@@ -317,7 +339,7 @@ function OperationsContent() {
             </div>
           )}
           <div className="card overflow-x-auto p-5">
-            <h2 className="text-sm font-bold">Invoices (Exact Integer Minor Units)</h2>
+            <h2 className="text-sm font-bold">Patient invoices</h2>
             <table className="mt-3 w-full text-left text-xs">
               <thead className="border-b text-slate-400 dark:border-slate-800">
                 <tr><th className="py-2">Invoice</th><th>Patient</th><th>Total</th><th>Paid</th><th>Status</th><th className="text-right">Action</th></tr>
@@ -350,13 +372,14 @@ function OperationsContent() {
 
       {tab === 'hr' && (
         <div className="card overflow-x-auto p-5">
-          <h2 className="text-sm font-bold">Hospital Employees Directory ({employees.length})</h2>
+          <h2 className="text-sm font-bold">Employees ({employees.length})</h2>
+          <input className="input mt-3 max-w-md" aria-label="Find employee" placeholder="Name, role or employee code" value={staffSearch} onChange={e=>findStaff(e.target.value)}/>
           <table className="mt-3 w-full text-left text-xs">
             <thead className="border-b text-slate-400 dark:border-slate-800">
               <tr><th className="py-2">Code</th><th>Name</th><th>Role</th><th>Department</th><th>Latest punch</th><th>Shift</th></tr>
             </thead>
             <tbody className="divide-y dark:divide-slate-800">
-              {employees.map((e) => (
+              {employees.filter(e=>[e.user.fullName,e.designation,e.employeeCode].join(' ').toLowerCase().includes(staffSearch.trim().toLowerCase())).map((e) => (
                 <tr key={e.id}>
                   <td className="py-2.5 font-mono">{e.employeeCode}</td>
                   <td className="font-semibold">{e.user.fullName}</td>
@@ -376,6 +399,15 @@ function OperationsContent() {
 
       {tab === 'qr' && (
         <div className="grid gap-5 lg:grid-cols-12">
+          <section className="card inset col-span-full">
+            <div className="page-head"><h2>My shift · {today} IST</h2><span className="chip">{me?.shift?me.shift.name+' · '+me.shift.startTime+' – '+me.shift.endTime:'No shift listed'}</span></div>
+            <div className="grid gap-3 sm:grid-cols-3 my-4">
+              <div><b>{punches[0]?.action.replaceAll('_',' ')||'No punches shown today'}</b>
+              {punches.map(p=><p key={p.id}>{p.action.replaceAll('_',' ')} · {new Date(p.punchedAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})}</p>)}</div>
+              <div><h2>{hours(monday)} h</h2>Since Monday</div><div><h2>{hours(today.slice(0,7)+'-01')} h</h2>This month</div>
+            </div>
+            <small>Completed shifts in the latest {attendance.length} visible punches. Older entries may be missing.</small>
+          </section>
           <Attendance station={can('attendance:correct')} />
           <div className="card p-6 lg:col-span-7">
             <h2 className="text-sm font-bold">Recent Attendance Logs</h2>
@@ -394,6 +426,33 @@ function OperationsContent() {
         </div>
       )}
 
+      {can('payroll:manage')&&['hr','billing'].includes(tab)&&<section className="card inset">
+        <h2>Payroll review</h2><p>Record approvals and completed payments here. This does not transfer money.</p>
+        {(review.isError||payroll.isError)&&<p role="alert">Unable to update payroll. Check the record and try again.</p>}
+        {payroll.data?.length===0&&<p className="empty">No payroll records.</p>}
+        {payroll.data?.map(p=>{
+          const status=({DRAFT:'VERIFIED',VERIFIED:'APPROVED',APPROVED:'PAID',PAID:''})[p.status];
+          return <div key={p.id} className="line flex-wrap"><b>{p.employee.user.fullName} · {p.periodMonth}</b>{formatINR(p.netMinor)} · {p.status}
+            {status&&<button className="btn-secondary" disabled={review.isPending} onClick={()=>{if(confirm('Change payroll for '+p.employee.user.fullName+' ('+p.periodMonth+') to '+status+'?'))review.mutate({id:p.id,status})}}>{status==='PAID'?'Mark paid':status==='APPROVED'?'Approve':'Verify'}</button>}</div>
+        })}
+      </section>}
+      {staffTab&&<section className="card inset stack">
+        <h2>Leave requests</h2>
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={e=>{
+          e.preventDefault(); const form=e.currentTarget;
+          leave.mutate({body:Object.fromEntries(new FormData(form))},{onSuccess:()=>form.reset()});
+        }}>
+          <label>Leave type<input className="input" required name="leaveType"/></label>
+          <label>Reason<input className="input" required name="reason"/></label>
+          <label>From<input type="date" className="input" required name="startDate" onChange={e=>{const end=e.currentTarget.form?.elements.namedItem('endDate') as HTMLInputElement;end.min=e.target.value}}/></label>
+          <label>Through<input type="date" className="input" required name="endDate"/></label>
+          <button disabled={leave.isPending} className="btn-primary">Request leave</button>
+        </form>
+        {(leave.isError||leaves.isError)&&<p role="alert">Leave request unavailable. Try again.</p>}
+        {leaves.data?.length===0&&<p className="empty">No leave requests.</p>}
+        {leaves.data?.map(l=><div className="line flex-wrap" key={l.id}><div><b>{l.employee.user.fullName} · {l.leaveType}</b><p>{l.startDate.slice(0,10)} – {l.endDate.slice(0,10)} · {l.reason}</p></div><span className="chip">{l.status}</span>
+          {can('hr:employees')&&l.employeeId!==user?.employeeId&&l.status==='PENDING'&&['APPROVED','REJECTED'].map(status=><button className="btn-secondary" key={status} disabled={leave.isPending} onClick={()=>leave.mutate({id:l.id,body:{status}})}>{status==='APPROVED'?'Approve':'Reject'}</button>)}</div>)}
+      </section>}
       {tab === 'tasks' && (
         <div className="card p-5 space-y-4">
           <div className="flex gap-2">

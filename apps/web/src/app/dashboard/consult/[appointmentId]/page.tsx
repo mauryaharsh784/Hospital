@@ -1,5 +1,6 @@
 'use client';
 
+import {useAuth} from '@/lib/auth-context';
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -62,7 +63,8 @@ interface WorkspaceData {
     chronicConditions: string[];
     vitals: Array<{ id: string; bloodPressure?: string; pulseBpm?: number; temperatureC?: number; spo2Percent?: number; recordedAt: string }>;
     consultations: Array<{ id: string; diagnosis?: string; startedAt: string; doctor: { employee: { user: { fullName: string } } } }>;
-    labOrders: Array<{ id: string; orderNumber: string; status: string; items: Array<{ test: { name: string } }> }>;
+    invoices?: {invoiceNumber:string;status:string}[];
+    labOrders: Array<{ reports?: {id:string;isVerified:boolean;summary:string}[]; id: string; orderNumber: string; status: string; items: Array<{ test: { name: string } }> }>;
   };
   templates: Array<{ id: string; name: string; specialty: string; diagnosis?: string; advice?: string; items: RxItem[] }>;
   medicines: Array<{ id: string; name: string; genericName: string; strength: string; availableQty: number }>;
@@ -71,6 +73,7 @@ interface WorkspaceData {
 }
 
 export default function ConsultationWorkspacePage() {
+  const {user}=useAuth();
   const { appointmentId } = useParams<{ appointmentId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
@@ -240,7 +243,7 @@ export default function ConsultationWorkspacePage() {
       {/* Top Patient Safety Banner */}
       <div className="no-print flex flex-wrap items-center justify-between gap-4 pb-5">
         <div className="flex items-center gap-3">
-          <Link href="/dashboard" className="btn-secondary p-2"><ArrowLeft className="h-4 w-4" /></Link>
+          <Link aria-label="Back to dashboard" href="/dashboard" className="btn-secondary p-2"><ArrowLeft className="h-4 w-4" /></Link>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-slate-900 dark:text-white">{data.patient.fullName}</h1>
@@ -280,57 +283,27 @@ export default function ConsultationWorkspacePage() {
       <div className="no-print mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span>
-          Drug Interaction DB: <strong>{data.clinicalSafetyNotice.drugInteractionProvider}</strong> — {data.clinicalSafetyNotice.message}
+          Automatic interaction checking is unavailable. Review allergies and interactions before signing.
         </span>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="consult-layout">
         {/* Left Column: Vitals & Patient History */}
-        <div className="no-print space-y-5 lg:col-span-4">
+        <div className="no-print space-y-5">
           <div className="card p-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">Record Vitals</h2>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <input placeholder="BP (e.g. 120/80)" value={vitals.bloodPressure} onChange={(e) => setVitals({ ...vitals, bloodPressure: e.target.value })} className="input py-2 text-xs" />
-              <input placeholder="Pulse (bpm)" value={vitals.pulseBpm} onChange={(e) => setVitals({ ...vitals, pulseBpm: e.target.value })} className="input py-2 text-xs" />
-              <input placeholder="SpO2 (%)" value={vitals.spo2Percent} onChange={(e) => setVitals({ ...vitals, spo2Percent: e.target.value })} className="input py-2 text-xs" />
-              <input placeholder="Temp (°C)" value={vitals.temperatureC} onChange={(e) => setVitals({ ...vitals, temperatureC: e.target.value })} className="input py-2 text-xs" />
+            <div className="vitals mt-3 grid gap-2">
+              <label>BP (mmHg)<input  value={vitals.bloodPressure} onChange={(e) => setVitals({ ...vitals, bloodPressure: e.target.value })} className="input py-2 text-xs" /></label>
+              <label>Pulse (bpm)<input  value={vitals.pulseBpm} onChange={(e) => setVitals({ ...vitals, pulseBpm: e.target.value })} className="input py-2 text-xs" /></label>
+              <label>SpO2 (%)<input  value={vitals.spo2Percent} onChange={(e) => setVitals({ ...vitals, spo2Percent: e.target.value })} className="input py-2 text-xs" /></label>
+              <label>Temp (°C)<input  value={vitals.temperatureC} onChange={(e) => setVitals({ ...vitals, temperatureC: e.target.value })} className="input py-2 text-xs" /></label>
             </div>
             <button onClick={() => saveVitals.mutate()} className="btn-secondary mt-2.5 w-full py-1.5 text-xs">Save Vitals</button>
             <div className="mt-3 space-y-1.5 text-xs">
               {data.patient.vitals.slice(0, 3).map((v) => (
-                <div key={v.id} className="flex justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">
+                <div key={v.id} className="grid gap-1 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">
                   <span>BP {v.bloodPressure || '—'} · P {v.pulseBpm || '—'} · SpO2 {v.spo2Percent || '—'}%</span>
                   <span className="text-slate-400">{new Date(v.recordedAt).toLocaleDateString('en-IN')}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="card p-4">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">Lab Orders & History</h2>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {data.labCatalog.map((t) => {
-                const active = selectedLabs.includes(t.id);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setSelectedLabs((prev) => active ? prev.filter((x) => x !== t.id) : [...prev, t.id])}
-                    className={`rounded-lg border px-2.5 py-1 text-xs transition ${active ? 'border-brand-600 bg-brand-50 text-brand-700 font-semibold' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'}`}
-                  >
-                    {t.code}
-                  </button>
-                );
-              })}
-            </div>
-            <button disabled={selectedLabs.length === 0} onClick={() => orderLabs.mutate()} className="btn-secondary mt-3 w-full py-1.5 text-xs">
-              <FlaskConical className="h-3.5 w-3.5" /> Order Selected Labs ({selectedLabs.length})
-            </button>
-            <div className="mt-3 space-y-1.5 text-xs">
-              {data.patient.labOrders.slice(0, 4).map((o) => (
-                <div key={o.id} className="flex justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">
-                  <span className="font-mono font-medium">{o.orderNumber}</span>
-                  <span className="text-slate-500">{o.status}</span>
                 </div>
               ))}
             </div>
@@ -350,11 +323,11 @@ export default function ConsultationWorkspacePage() {
         </div>
 
         {/* Right Column: Clinical Notes + Prescription Editor + Printable Sheet */}
-        <div className="space-y-5 lg:col-span-8">
+        <div className="space-y-5">
           <div className="no-print card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Clinical Notes (SOAP)</h2>
-              <div className="flex gap-2">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Clinical Notes (SOAP)</h2><span className="chip" role="status">{!editable?"Read only":saveDraft.isPending?"Saving…":notes===saved?"Saved":saveDraft.isError?"Save failed":"Unsaved changes"}</span>
+              <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={startVoiceNote} className="btn-secondary py-1.5 text-xs">
                   <Mic className="h-3.5 w-3.5" /> Voice Note
                 </button>
@@ -371,8 +344,8 @@ export default function ConsultationWorkspacePage() {
             <textarea rows={2} placeholder="Examination Findings" value={notes.examinationNotes} onChange={(e) => setNotes({ ...notes, examinationNotes: e.target.value })} className="input mt-3 text-xs" />
             <textarea rows={3} placeholder="Assessment & Care Plan" value={notes.planNotes} onChange={(e) => setNotes({ ...notes, planNotes: e.target.value })} className="input mt-3 text-xs" />
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <input placeholder="Internal Referral Dept (optional)" value={notes.referralDept} onChange={(e) => setNotes({ ...notes, referralDept: e.target.value })} className="input text-xs" />
-              <input type="date" value={notes.followUpDate} onChange={(e) => setNotes({ ...notes, followUpDate: e.target.value })} className="input text-xs" />
+              <input placeholder="Referral department" value={notes.referralDept} onChange={(e) => setNotes({ ...notes, referralDept: e.target.value })} className="input text-xs" />
+              <a className="btn-secondary" href="#follow-up">Set follow-up date</a>
             </div>
           </div>
 
@@ -450,8 +423,8 @@ export default function ConsultationWorkspacePage() {
                   <input value={item.dosage} onChange={(e) => { const n = [...rxItems]; n[idx].dosage = e.target.value; setRxItems(n); }} placeholder="Dose" className="input col-span-2 py-1.5 text-xs" />
                   <input value={item.frequency} onChange={(e) => { const n = [...rxItems]; n[idx].frequency = e.target.value; setRxItems(n); }} placeholder="Freq" className="input col-span-2 py-1.5 text-xs" />
                   <input value={item.duration} onChange={(e) => { const n = [...rxItems]; n[idx].duration = e.target.value; setRxItems(n); }} placeholder="Duration" className="input col-span-2 py-1.5 text-xs" />
-                  <input type="number" min={1} value={item.quantity} onChange={(e) => { const n = [...rxItems]; n[idx].quantity = Number(e.target.value); setRxItems(n); }} className="input col-span-1 py-1.5 text-xs" />
-                  <button type="button" onClick={() => setRxItems(rxItems.filter((_, i) => i !== idx))} className="no-print col-span-1 flex justify-center text-rose-500 hover:text-rose-700"><Trash2 className="h-4 w-4" /></button>
+                  <input aria-label="Quantity" type="number" min={1} value={item.quantity} onChange={(e) => { const n = [...rxItems]; n[idx].quantity = Number(e.target.value); setRxItems(n); }} className="input col-span-1 py-1.5 text-xs" />
+                  <button type="button" aria-label="Remove medicine" onClick={() => setRxItems(rxItems.filter((_, i) => i !== idx))} className="no-print col-span-1 flex justify-center text-rose-500 hover:text-rose-700"><Trash2 className="h-4 w-4" /></button>
                 </div>
               ))}
               {rxItems.length === 0 && (
@@ -493,6 +466,49 @@ export default function ConsultationWorkspacePage() {
             )}
           </div>
         </div>
+        <aside className="no-print stack">
+          <label className="card p-4 font-semibold">Follow-up date<input id="follow-up" className="input mt-2" disabled={!editable} type="date" value={notes.followUpDate} onChange={e=>setNotes({...notes,followUpDate:e.target.value})}/></label>
+          <div className="card p-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">Lab Orders & History</h2>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {data.labCatalog.map((t) => {
+                const active = selectedLabs.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedLabs((prev) => active ? prev.filter((x) => x !== t.id) : [...prev, t.id])}
+                    className={`rounded-lg border px-2.5 py-1 text-xs transition ${active ? 'border-brand-600 bg-brand-50 text-brand-700 font-semibold' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'}`}
+                  >
+                    {t.code}
+                  </button>
+                );
+              })}
+            </div>
+            <button disabled={selectedLabs.length === 0} onClick={() => orderLabs.mutate()} className="btn-secondary mt-3 w-full py-1.5 text-xs">
+              <FlaskConical className="h-3.5 w-3.5" /> Order Selected Labs ({selectedLabs.length})
+            </button>
+            <div className="mt-3 space-y-1.5 text-xs">
+              {data.patient.labOrders.slice(0, 4).map((o) => (
+                <div key={o.id} className="grid gap-1 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800">
+                  <span className="font-mono font-medium">{o.orderNumber}</span>
+                  <span className="text-slate-500">{o.status.replaceAll('_',' ')}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          
+          <section className="card p-4"><h3>Verified reports</h3>
+            {!data.patient.labOrders.some(o=>o.reports?.some(r=>r.isVerified))&&<p className="empty">No verified results in recent orders.</p>}
+            {data.patient.labOrders.map(o=>o.reports?.filter(r=>r.isVerified).map(r=><details key={r.id}><summary>{o.orderNumber}</summary>{r.summary}</details>))}
+          </section>
+          <section className="card p-4"><h3>Note history</h3>
+            {!data.consultation.versions.length&&<p>Saved drafts will appear here.</p>}
+            {data.consultation.versions.map(v=><div key={v.id} className="line">Version {v.versionNumber} · {new Date(v.createdAt).toLocaleString()}</div>)}
+          </section>
+          {(user?.role==='CHIEF_DOCTOR_OWNER'||user?.permissions.includes('billing:read'))&&<section className="card p-4"><h3>Billing</h3>{data.patient.invoices?.length?data.patient.invoices.map(i=><p key={i.invoiceNumber}>{i.invoiceNumber} · {i.status}</p>):'No recent invoices.'}</section>}
+        </aside>
       </div>
     </DashboardShell>
   );

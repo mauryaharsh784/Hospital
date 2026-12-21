@@ -1,7 +1,7 @@
 'use client';
 
 import { io, Socket } from 'socket.io-client';
-import { WS_URL, getAccessToken } from './api';
+import { WS_URL, getAccessToken,home,selected } from './api';
 
 let socketToken: string | null = null;
 let sharedSocket: Socket | null = null;
@@ -13,8 +13,9 @@ export function getRealtimeSocket(forcePublic = false): Socket {
   disconnectRealtimeSocket();
   socketToken = token;
   sharedSocket = io(`${WS_URL}/realtime`, {
+    tryAllTransports: true,
     transports: ['websocket', 'polling'],
-    auth: token ? { token } : undefined,
+    auth: token ? { token,hospital:home() } : {hospital:selected()},
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1500,
@@ -22,6 +23,14 @@ export function getRealtimeSocket(forcePublic = false): Socket {
 
   return sharedSocket;
 }
+
+if(typeof window!=='undefined')window.addEventListener('nch-renewed',()=>{
+  if(sharedSocket&&socketToken){
+    socketToken=getAccessToken();
+    sharedSocket.auth={token:socketToken,hospital:home()};
+    sharedSocket.disconnect().connect();
+  }
+});
 
 export function disconnectRealtimeSocket() {
   if (sharedSocket) {

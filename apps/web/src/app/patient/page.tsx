@@ -52,13 +52,14 @@ export default function PatientPortalPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <PublicHeader />
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 space-y-6">{user?.hospital&&user.hospital.id!=='legacy'&&<div className="hospital-banner">{user.hospital.name} {user.hospital.expires&&<> · Synthetic demo only · No real information · Ends {new Date(user.hospital.expires).toLocaleTimeString()} · <a href="/demo">Try another role</a></>}</div>}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Welcome, {profile?.fullName || user.fullName}</h1>
-            <p className="text-sm text-slate-500">Your private health portal — live tokens, approved prescriptions & reports.</p>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">My care</h1>
+            <p className="text-sm text-slate-500">Visits, prescriptions and reports for {profile?.fullName || user.fullName}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link className="btn-secondary" href="/account">Account settings</Link>
             <Link href="/book" className="btn-primary py-2 text-xs"><CalendarCheck className="h-3.5 w-3.5" /> Book OPD</Link>
             <button onClick={async () => { await logout(); router.push('/'); }} className="btn-secondary py-2 text-xs"><LogOut className="h-3.5 w-3.5" /> Sign Out</button>
           </div>
@@ -66,19 +67,19 @@ export default function PatientPortalPage() {
 
         {/* Digital Patient Card (Opaque Non-PHI QR Ref) */}
         {profile && (
-          <div className="rounded-3xl bg-gradient-to-br from-brand-700 to-brand-900 p-6 text-white shadow-soft sm:p-8">
+          <div className="member-card">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="text-xs uppercase tracking-widest text-brand-200">Digital Patient Card</div>
+                <div className="text-xs uppercase tracking-widest text-brand-200">Patient identification</div>
                 <div className="mt-1 text-2xl font-bold">{profile.fullName}</div>
                 <div className="mt-1 font-mono text-sm text-brand-100">MRN: {profile.mrn} · Blood Group: {profile.bloodGroup || '—'}</div>
                 {profile.allergies.length > 0 && (
                   <div className="mt-2 inline-block rounded-full bg-rose-500/30 px-3 py-0.5 text-xs">Allergies: {profile.allergies.join(', ')}</div>
                 )}
               </div>
-              <div className="rounded-2xl bg-white/10 p-4 text-center backdrop-blur">
+              <div className="rounded-xl bg-white p-2 text-center">
                 <QRCodeSVG value={profile.qrRefToken} title="Patient reference" size={144} marginSize={4} className="mx-auto max-w-full h-auto"/>
-                <div className="text-[9px] text-brand-200/80">Opaque Ref · No PHI in QR</div>
+                <div className="text-xs text-slate-700">Show at reception</div>
               </div>
             </div>
           </div>

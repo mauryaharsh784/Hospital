@@ -10,10 +10,13 @@ import { OutboxService } from '../outbox/outbox.service';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_ACCESS_SECRET') || 'dev-access-secret-change-me',
+      useFactory: (config: ConfigService) => {
+        const key=config.getOrThrow<string>('JWT_ACCESS_SECRET');
+        if(key.length<32||key.startsWith('replace_with_'))throw new Error('Configure a private JWT_ACCESS_SECRET of at least 32 characters');
+        return {
+        secret: key,
         signOptions: { expiresIn: '15m' },
-      }),
+      }},
     }),
   ],
   providers: [RealtimeGateway, OutboxService],

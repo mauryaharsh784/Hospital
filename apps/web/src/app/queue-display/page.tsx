@@ -42,12 +42,14 @@ export default function QueueDisplayTvPage() {
     const refresh = (e: { eventId?: string }) => {
       if (isNewEvent(e?.eventId)) qc.invalidateQueries({ queryKey: ['tv-queue'] });
     };
-    socket.on('connect', () => setConnected(true));
-    socket.on('disconnect', () => setConnected(false));
+    const online = () => {setConnected(true); refresh({});};
+    const offline = () => setConnected(false);
+    socket.on('connect',online);socket.on('disconnect',offline);socket.on('appointment.cancelled',refresh);
     socket.on('queue.token_generated', refresh);
     socket.on('queue.token_updated', refresh);
     setConnected(socket.connected);
     return () => {
+      socket.off('connect',online);socket.off('disconnect',offline);socket.off('appointment.cancelled',refresh);
       socket.off('queue.token_generated', refresh);
       socket.off('queue.token_updated', refresh);
     };
@@ -57,15 +59,15 @@ export default function QueueDisplayTvPage() {
   const waiting = (data?.items || []).filter((i) => i.status === 'WAITING');
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white p-6 sm:p-10 flex flex-col">
-      <header className="flex items-center justify-between border-b border-slate-800 pb-5">
+    <div className="tv min-h-screen text-white p-4 sm:p-10 flex flex-col">
+      <header className="flex flex-wrap gap-4 items-center justify-between border-b border-slate-800 pb-5">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600">
             <Activity className="h-7 w-7" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Niramaya Care Hospital — Live OPD Queue</h1>
-            <p className="text-xs text-slate-400">Token numbers only · Privacy protected · Waiting times are estimates</p>
+            <h1 className="text-2xl font-bold tracking-tight">Niramaya Care · Outpatients</h1>
+            <p className="text-xs text-slate-400">Watch for your token and room number</p>
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -101,7 +103,7 @@ export default function QueueDisplayTvPage() {
         <section className="lg:col-span-5">
           <h2 className="text-sm font-semibold uppercase tracking-widest text-sky-400">Up Next</h2>
           <div className="mt-4 space-y-3">
-            {waiting.map((item) => (
+            {!waiting.length&&<p className="py-6">No tokens waiting.</p>}{waiting.map((item) => (
               <div key={item.tokenCode} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 px-6 py-4">
                 <div>
                   <div className="text-2xl font-bold">{item.tokenCode}</div>

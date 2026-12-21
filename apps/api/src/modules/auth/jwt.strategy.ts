@@ -6,8 +6,9 @@ import { PrismaService } from '../../database/prisma.service';
 import { AuthenticatedUser } from '../../common/decorators/auth.decorators';
 import { RoleName } from '@niramaya/shared';
 
-interface JwtPayload {
-  sub: string;
+import {current} from '../../database/workspaces';
+interface JwtPayload { hospital?:string;
+  sub: string; ver?:number; sid?:string;
   role: RoleName;
 }
 
@@ -20,11 +21,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: config.get<string>('JWT_ACCESS_SECRET') || 'dev-access-secret-change-me',
+      secretOrKey: config.getOrThrow<string>('JWT_ACCESS_SECRET'),
     });
   }
 
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+    if((payload.hospital??'legacy')!==current().id) throw new UnauthorizedException();
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       include: {
@@ -33,7 +35,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         patient: true,
       },
     });
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.authVersion!==(payload.ver??0) || user.role.code!==payload.role ||
+      (payload.sid&&!await this.prisma.refreshToken.count({where:{deviceInfo:payload.sid,userId:user.id,revokedAt:null,expiresAt:{gt:new Date()}}}))) {
       throw new UnauthorizedException('Account inactive or not found');
     }
 
@@ -43,7 +46,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       phone: user.phone,
       fullName: user.fullName,
       role: user.role.code as RoleName,
-      permissions: user.role.permissions.map((rp) => rp.permission.key),
+      permissions: user.role.permissions.map((rp) => rp.permission.key).filter(k=>!user.deniedPermissions.includes(k)),
       employeeId: user.employee?.id ?? null,
       doctorId: user.employee?.doctor?.id ?? null,
       patientId: user.patient?.id ?? null,

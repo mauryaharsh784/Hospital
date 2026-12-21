@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {Workspaces} from '../database/workspaces';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -20,12 +21,13 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: RealtimeGateway,
+    private readonly spaces:Workspaces,
   ) {}
 
   onModuleInit() {
     // Periodic fallback dispatcher ensures committed outbox rows eventually publish
     this.timer = setInterval(() => {
-      this.flushPending().catch(() => {
+      this.dispatchAll().catch(() => {
         /* logged quietly if DB temporarily offline */
       });
     }, 3000);
@@ -88,6 +90,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private flushing=false;
+  private async dispatchAll(){
+    if(this.flushing)return; this.flushing=true;
+    try{for(const s of await this.spaces.list())await this.spaces.run(s,()=>this.flushPending().catch(()=>this.logger.warn('Outbox deferred '+s.id)))}finally{this.flushing=false}
+  }
   async flushPending(limit = 50) {
     const pending = await this.prisma.outboxEvent.findMany({
       where: { publishedAt: null, attempts: { lt: 10 } },

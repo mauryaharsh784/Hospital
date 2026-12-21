@@ -1,3 +1,4 @@
+import {current} from '../../database/workspaces';
 import { Injectable, BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PaymentMethod, InvoiceStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -166,7 +167,8 @@ export class BillingService {
    * Verified webhook endpoint for online payment gateways (never trust frontend-only status).
    */
   async handleWebhook(rawBody: string, signature: string, payload: { invoiceId: string; amountMinor: number; gatewayRef: string; idempotencyKey: string }) {
-    const secret = process.env.PAYMENT_WEBHOOK_SECRET || 'dev-webhook-secret';
+    const secret = process.env.PAYMENT_WEBHOOK_SECRET;
+    if(!secret||current().id!=='legacy')throw new UnauthorizedException('Payment integration unavailable');
     if (!signature || !hmacVerify(rawBody, signature, secret)) {
       throw new UnauthorizedException('Invalid payment webhook signature');
     }

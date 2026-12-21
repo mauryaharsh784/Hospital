@@ -18,11 +18,13 @@ import {
   UserCheck,
   Coffee,
   ClipboardList,
-  PackageOpen,
+  Pill, PackageOpen,
   Wrench,
   Ambulance,
 } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { CalendarDays, Activity, ArrowUpRight, ChevronRight, PanelTop, CircleCheck, AlarmClock } from 'lucide-react';
+import dynamic from 'next/dynamic';
+const ActivityTrend=dynamic(()=>import('@/components/activity-trend'),{ssr:false,loading:()=> <div className="skeleton">Loading chart…</div>});
 import { DashboardShell } from '@/components/dashboard-shell';
 import { useAuth } from '@/lib/auth-context';
 import { apiFetch } from '@/lib/api';
@@ -85,30 +87,13 @@ interface CommandStats {
   ambulanceActive: number;
 }
 
-function KpiCard({ label, value, sub, icon: Icon, tone = 'default' }: { label: string; value: string | number; sub?: string; icon: React.ElementType; tone?: 'default' | 'brand' | 'warn' | 'danger' }) {
-  const toneCls =
-    tone === 'brand'
-      ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
-      : tone === 'warn'
-      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-      : tone === 'danger'
-      ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
-
-  return (
-    <div className="card p-4">
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="text-xs font-medium text-slate-500">{label}</div>
-          <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</div>
-          {sub && <div className="mt-1 text-[11px] text-slate-400">{sub}</div>}
-        </div>
-        <span className={`rounded-xl p-2 ${toneCls}`}>
-          <Icon className="h-4 w-4" />
-        </span>
-      </div>
-    </div>
-  );
+function Metric({icon:Icon,label,value,hint}:{icon:React.ElementType;label:string;value:React.ReactNode;hint?:string}){
+  return <section className="metric card"><i><Icon size={21}/></i><div><span>{label}</span><strong>{value??'—'}</strong>{hint&&<small>{hint}</small>}</div></section>
+}
+const initials=(s:string)=>s.replace(/^Dr\.\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
+const words=(s:string)=>s.toLowerCase().replaceAll('_',' ');
+function BarRow({label,n,total}:{label:string;n:number;total:number}){
+  return <div className="meter"><div>{label}<b>{n}</b></div><progress aria-label={label} value={n} max={Math.max(1,total)}/></div>
 }
 
 export default function DashboardPage() {
@@ -125,19 +110,19 @@ export default function DashboardPage() {
   }, [specialty, router]);
   const isManagement = activeWorkspace === 'management';
 
-  const { data: cStats } = useQuery<ClinicalStats>({
+  const { data: cStats, isError:statsError } = useQuery<ClinicalStats>({
     queryKey: ['clinical-stats', date],
     queryFn: () => apiFetch(`/queue/stats/clinical?date=${date}`),
     enabled: Boolean(user && !specialty && !isManagement),
   });
 
-  const { data: appointments = [] } = useQuery<AppointmentRow[]>({
+  const { data: appointments = [],isLoading,isError:queueError } = useQuery<AppointmentRow[]>({
     queryKey: ['appointments', date],
     queryFn: () => apiFetch(`/queue/appointments?date=${date}`),
     enabled: Boolean(user && !specialty && !isManagement),
   });
 
-  const { data: mStats } = useQuery<CommandStats>({
+  const { data: mStats,isError:managementError } = useQuery<CommandStats>({
     queryKey: ['command-center'],
     queryFn: () => apiFetch('/operations/command-center'),
     enabled: Boolean(user && isManagement),
@@ -175,208 +160,130 @@ export default function DashboardPage() {
     return () => window.removeEventListener('keydown', callNext);
   }, [appointments, cStats, isManagement, setTokenStatus, user]);
 
-  if (specialty) return null;
-  return (
-    <DashboardShell>
-      {isManagement ? (
-        <div className="space-y-6">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Hospital Management Command Center</h1>
-            <p className="text-sm text-slate-500">Live operational telemetry across workforce, beds, diagnostics & finance — no unnecessary clinical PHI exposed.</p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard label="Employees Working Today" value={`${mStats?.employeesWorking ?? '—'} / ${mStats?.totalEmployees ?? '—'}`} sub={`Leave: ${mStats?.employeesOnLeave ?? 0} · Absent: ${mStats?.employeesAbsent ?? 0}`} icon={Users} tone="brand" />
-            <KpiCard label="Bed Occupancy" value={`${mStats?.occupiedBeds ?? '—'} / ${mStats?.totalBeds ?? '—'}`} sub={`${mStats?.availableBeds ?? 0} available now`} icon={BedDouble} />
-            <KpiCard label="Total Revenue Collected" value={mStats ? formatINR(mStats.revenueMinor) : '—'} sub={`Expenses: ${mStats ? formatINR(mStats.expensesMinor) : '—'}`} icon={IndianRupee} tone="brand" />
-            <KpiCard label="Open Staff Tasks" value={mStats?.pendingTasks ?? '—'} sub={`${mStats?.completedTasks ?? 0} completed`} icon={ClipboardList} tone={mStats && mStats.pendingTasks > 5 ? 'warn' : 'default'} />
-            <KpiCard label="Doctors on Duty" value={mStats?.doctorsOnDuty ?? '—'} sub={`Nurses: ${mStats?.nursesOnDuty ?? 0}`} icon={Stethoscope} />
-            <KpiCard label="Lab / Pharmacy Queue" value={`${mStats?.labWorkload ?? 0} / ${mStats?.pharmacyWorkload ?? 0}`} sub="Pending orders" icon={FlaskConical} />
-            <KpiCard label="Stock & Expiry Alerts" value={mStats?.stockAlerts ?? '—'} sub="Requires attention" icon={PackageOpen} tone={mStats && mStats.stockAlerts > 0 ? 'warn' : 'default'} />
-            <KpiCard label="Equipment / Ambulance" value={`${mStats?.equipmentAlerts ?? 0} / ${mStats?.ambulanceActive ?? 0}`} sub="Service due / active dispatch" icon={mStats && mStats.ambulanceActive > 0 ? Ambulance : Wrench} tone={mStats && mStats.equipmentAlerts > 0 ? 'danger' : 'default'} />
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="card p-5 lg:col-span-7">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Operational Load Snapshot</h2>
-              <div className="mt-4 h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={[
-                      { name: 'Working', count: mStats?.employeesWorking || 0 },
-                      { name: 'Beds Occ.', count: mStats?.occupiedBeds || 0 },
-                      { name: 'Beds Free', count: mStats?.availableBeds || 0 },
-                      { name: 'Lab Queue', count: mStats?.labWorkload || 0 },
-                      { name: 'Rx Queue', count: mStats?.pharmacyWorkload || 0 },
-                      { name: 'Open Tasks', count: mStats?.pendingTasks || 0 },
-                    ]}
-                  >
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                    <YAxis tick={{ fontSize: 12 }} />
-                    <Tooltip />
-                    <Bar dataKey="count" fill="#0D7A6F" radius={[8, 8, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="card p-5 lg:col-span-5">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Quick Management Actions</h2>
-              <div className="mt-4 grid gap-2.5">
-                <Link href="/dashboard/operations?tab=qr" className="btn-secondary justify-start">Manage Dynamic QR Attendance Station</Link>
-                <Link href="/dashboard/operations?tab=hr" className="btn-secondary justify-start">Review Employees, Leaves & Payroll</Link>
-                <Link href="/dashboard/operations?tab=billing" className="btn-secondary justify-start">Billing, Invoices & Department Revenue</Link>
-                <Link href="/dashboard/wards" className="btn-secondary justify-start">Interactive Floor & Bed Occupancy Map</Link>
-                <Link href="/dashboard/operations?tab=extended" className="btn-secondary justify-start">Equipment, Blood Bank & Audit Log</Link>
-              </div>
-            </div>
-          </div>
+  const [view,setView]=useState('All');
+  const can=(key:string)=>user?.role==='CHIEF_DOCTOR_OWNER'||!!user?.permissions.includes(key);
+  const {data:billing}=useQuery<{outstandingMinor:number}>({queryKey:['rev-summary'],queryFn:()=>apiFetch('/billing/summary'),enabled:isManagement&&can('billing:read')});
+  const {data:registry}=useQuery<{total:number}>({queryKey:['patients','total-count'],queryFn:()=>apiFetch('/patients?limit=1'),enabled:!!user?.doctorId&&can('patients:read')&&!isManagement});
+  const {data:tasks=[]}=useQuery<{id:string;title:string;assigneeId?:string;dueAt?:string;status:string;isClinical:boolean}[]>({queryKey:['tasks'],queryFn:()=>apiFetch('/operations/tasks'),enabled:can('tasks:manage')});
+  const {data:directory=[]}=useQuery<{id:string;isAvailable:boolean;onBreak:boolean}[]>({queryKey:['doctor-status'],queryFn:()=>apiFetch('/public/doctors'),enabled:!!user?.doctorId,refetchInterval:60000});
+  const me=directory.find(d=>d.id===user?.doctorId);
+  const [since,setSince]=useState(7);
+  const {data:history=[]}=useQuery<{date:string;totalBooked:number;todayRevenueMinor:number}[]>({
+    queryKey:['daily-history',since],enabled:isManagement&&can('workspace:clinical')&&can('billing:read'),
+    queryFn:async()=>Promise.all(Array.from({length:since},(_,i)=>apiFetch<{date:string;totalBooked:number;todayRevenueMinor:number}>('/queue/stats/clinical?date='+new Date(Date.now()-(since-i-1)*86400000).toISOString().slice(0,10))))
+  });
+  if(specialty)return null;
+  const m=mStats,s=cStats;
+  const hr=user?.role==='HR_MANAGER', stock=user?.role==='INVENTORY_MANAGER',finance=user?.role==='ACCOUNTANT';
+  const managementTitle=hr?'Workforce overview':stock?'Inventory & equipment':finance?'Finance overview':'Command center';
+  const frontDesk=user?.role==='RECEPTIONIST',nursing=user?.role==='NURSE';
+  const upcoming=appointments.filter(a=>a.status==='BOOKED');
+  const current=appointments.find(a=>a.queueToken?.tokenCode===s?.currentToken&&a.queueToken);
+  const rows=appointments.filter(a=>view==='All'||(view==='Waiting'?['WAITING','CALLED'].includes(a.queueToken?.status||''):view==='Upcoming'?a.status==='BOOKED':a.status==='COMPLETED'));
+  const activeTasks=tasks.filter(t=>!['VERIFIED','COMPLETED','CANCELLED'].includes(t.status));
+  const assigned=activeTasks.filter(t=>t.assigneeId===user?.employeeId);
+  const pct=s?.totalBooked?Math.round(s.completed*100/s.totalBooked):0;
+  const today=new Date().toISOString().slice(0,10);
+  const greeting=new Date().getHours()<12?'Good morning':new Date().getHours()<17?'Good afternoon':'Good evening';
+  const when=new Date(date+'T12:00').toLocaleDateString('en-IN',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+  return <DashboardShell>
+    {isManagement?<div className="work">
+      <header className="page-head"><div><small>Hospital management</small><h1>{managementTitle}</h1><p>Hospital-wide snapshot · {new Date().toLocaleDateString('en-IN',{dateStyle:'long'})}</p></div>
+        <Link className="btn-primary" href={'/dashboard/operations?tab='+(hr?'hr':stock?'pharmacy':finance?'billing':'tasks')}>{hr?'Manage employees':stock?'Medicine stock':finance?'Review invoices':'Staff tasks'} <ArrowUpRight size={16}/></Link></header>
+      {!m ? <p role="status">{managementError?'Unable to load operations. Please retry.':'Loading hospital activity…'}</p>:<>
+      <div className="metrics">
+        {hr?<><Metric icon={Users} label="Employees" value={m.totalEmployees}/><Metric icon={UserCheck} label="On duty" value={m.employeesWorking}/><Metric icon={CalendarDays} label="On leave" value={m.employeesOnLeave}/><Metric icon={Clock} label="No attendance" value={m.employeesAbsent}/></>:stock?<><Metric icon={PackageOpen} label="Stock alerts" value={m.stockAlerts}/><Metric icon={Wrench} label="Equipment alerts" value={m.equipmentAlerts}/><Metric icon={Pill} label="Pharmacy orders" value={m.pharmacyWorkload}/><Metric icon={ClipboardList} label="Open tasks" value={m.pendingTasks}/></>:<>
+        <Metric icon={Users} label="Total patients" value={m.totalPatients}/>
+        <Metric icon={IndianRupee} label="Net collections" value={formatINR(m.revenueMinor)}/>
+        <Metric icon={ClipboardList} label="Expenses" value={formatINR(m.expensesMinor)}/>
+        <Metric icon={Clock} label="Outstanding dues" value={billing?formatINR(billing.outstandingMinor):'—'}/></>}
+      </div>
+      <div className="overview">
+        <div className="stack">
+          {can('workspace:clinical')&&can('billing:read')&&<section className="card inset">
+            <div className="between"><h2>Activity over time</h2><select className="input" aria-label="History period" value={since} onChange={e=>setSince(Number(e.target.value))}><option value="7">Last 7 days</option><option value="14">Last 14 days</option></select></div>
+            {(['todayRevenueMinor','totalBooked'] as const).map(key=><div key={key} className="mt-5"><h3>{key==='totalBooked'?'Appointments booked':'Net revenue (₹)'}</h3>
+            {history.filter(d=>d[key]!==0).length<2?<p className="empty">A trend will appear after two days of recorded activity.</p>:
+            <ActivityTrend history={history} measure={key}/>}</div>)}
+          </section>}
+          <section className="card inset"><h2>Department queues</h2><BarRow label="Laboratory orders" n={m.labWorkload} total={m.labWorkload+m.pharmacyWorkload}/><BarRow label="Pharmacy orders" n={m.pharmacyWorkload} total={m.labWorkload+m.pharmacyWorkload}/></section>
+          <section className="card inset"><h2>Operations requiring review</h2>{[['Open tasks',m.pendingTasks],['Overdue tasks',activeTasks.filter(t=>t.status==='OVERDUE'||(t.dueAt&&Date.parse(t.dueAt)<Date.now())).length],['Completed tasks',m.completedTasks],['Stock and expiry alerts',m.stockAlerts],['Equipment alerts',m.equipmentAlerts],['Active ambulance requests',m.ambulanceActive]].map(([k,v])=><div key={k} className="line">{k}<b>{v}</b></div>)}</section>
         </div>
-      ) : (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Live Clinical Dashboard</h1>
-              <p className="text-sm text-slate-500">Real-time OPD queue, token flow & clinician workbench.</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input py-2 text-xs w-auto" />
-              {user?.doctorId && (
-                <button onClick={() => toggleBreak.mutate(true)} className="btn-secondary py-2 text-xs">
-                  <Coffee className="h-3.5 w-3.5" /> Take Break
-                </button>
-              )}
-              <Link href="/queue-display" target="_blank" className="btn-secondary py-2 text-xs">
-                Open Waiting TV
-              </Link>
-            </div>
-          </div>
-
-          {errMsg && (
-            <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{errMsg}</div>
-          )}
-
-          {/* Authoritative Non-Double-Counted KPIs */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-            <KpiCard label="Current Token" value={cStats?.currentToken || '—'} sub={`Next: ${cStats?.nextToken || '—'}`} icon={Stethoscope} tone="brand" />
-            <KpiCard label="Waiting / Checked-in" value={`${cStats?.waiting ?? 0} / ${cStats?.checkedIn ?? 0}`} sub={`Est. wait: ${cStats?.estimatedWaitMinutes ?? '—'}m`} icon={Clock} />
-            <KpiCard label="Completed / Booked" value={`${cStats?.completed ?? 0} / ${cStats?.totalBooked ?? 0}`} sub={`Not arrived: ${cStats?.notCheckedIn ?? 0}`} icon={CheckCircle2} />
-            <KpiCard label="Emergency / Missed" value={`${cStats?.emergency ?? 0} / ${cStats?.missed ?? 0}`} sub={`Cancelled: ${cStats?.cancelled ?? 0}`} icon={AlertTriangle} tone={cStats && cStats.emergency > 0 ? 'danger' : 'default'} />
-            <KpiCard label="Pending Labs / IPD" value={`${cStats?.pendingLabReports ?? 0} / ${cStats?.admittedPatients ?? 0}`} sub={cStats ? `Today: ${formatINR(cStats.todayRevenueMinor)}` : ''} icon={FlaskConical} />
-          </div>
-
-          {/* Live Patient Queue Table */}
-          <div className="card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Today’s Patient Queue ({appointments.length})</h2>
-              <span className="text-xs text-slate-400">Sorted by slot & priority</span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 dark:bg-slate-800/60">
-                  <tr>
-                    <th className="px-5 py-3">Token</th>
-                    <th className="px-5 py-3">Patient</th>
-                    <th className="px-5 py-3">Doctor & Slot</th>
-                    <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Quick Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {appointments.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-500">
-                        No appointments scheduled for {date}.
-                      </td>
-                    </tr>
-                  ) : (
-                    appointments.map((a) => (
-                      <tr key={a.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
-                        <td className="px-5 py-3.5 font-mono font-bold text-slate-900 dark:text-white">
-                          {a.queueToken ? (
-                            <span className="flex items-center gap-1.5">
-                              {a.queueToken.tokenCode}
-                              {a.queueToken.priority === 'EMERGENCY' && (
-                                <span className="badge bg-rose-100 text-rose-700 text-[10px]">EMG</span>
-                              )}
-                            </span>
-                          ) : (
-                            <span className="text-xs font-normal text-slate-400">Not checked in</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <div className="font-semibold text-slate-900 dark:text-white">{a.patient.fullName}</div>
-                          <div className="text-xs text-slate-500">
-                            {a.patient.mrn}
-                            {a.patient.allergies.length > 0 && (
-                              <span className="ml-2 font-semibold text-rose-600">Allergy: {a.patient.allergies.join(', ')}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-5 py-3.5 text-xs">
-                          <div className="font-medium text-slate-700 dark:text-slate-200">{a.doctor.employee.user.fullName}</div>
-                          <div className="text-slate-500">{a.doctor.department.name} · {a.slotTime}</div>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span className={`badge ${
-                            a.status === 'IN_CONSULTATION' ? 'bg-emerald-100 text-emerald-800'
-                            : a.status === 'CHECKED_IN' ? 'bg-sky-100 text-sky-800'
-                            : a.status === 'COMPLETED' ? 'bg-slate-100 text-slate-600'
-                            : 'bg-amber-50 text-amber-700'
-                          }`}>
-                            {a.status.replace('_', ' ')}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <div className="inline-flex flex-wrap justify-end gap-1.5">
-                            {!a.queueToken && a.status !== 'CANCELLED' && (
-                              <button
-                                onClick={() => checkIn.mutate({ id: a.id, priority: 'NORMAL' })}
-                                className="btn-secondary py-1.5 px-2.5 text-xs"
-                              >
-                                <UserCheck className="h-3.5 w-3.5" /> Check In
-                              </button>
-                            )}
-                            {a.queueToken && a.queueToken.status === 'WAITING' && (
-                              <button
-                                onClick={() => setTokenStatus.mutate({ tokenId: a.queueToken!.id, status: 'CALLED' })}
-                                className="btn-secondary py-1.5 px-2.5 text-xs"
-                              >
-                                <PhoneCall className="h-3.5 w-3.5" /> Call
-                              </button>
-                            )}
-                            {a.queueToken && ['WAITING', 'CALLED', 'IN_CONSULTATION'].includes(a.queueToken.status) && (
-                              <Link
-                                href={`/dashboard/consult/${a.id}`}
-                                className="btn-primary py-1.5 px-3 text-xs"
-                              >
-                                <Play className="h-3.5 w-3.5" /> {a.status === 'IN_CONSULTATION' ? 'Resume Consult' : 'Consult'}
-                              </Link>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Live Activity Feed */}
-          <div className="card p-5">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Live Audit & Activity Feed</h2>
-            <div className="mt-3 divide-y divide-slate-100 text-xs dark:divide-slate-800">
-              {(cStats?.recentActivity || []).slice(0, 6).map((act) => (
-                <div key={act.id} className="flex items-center justify-between py-2.5">
-                  <span className="font-medium text-slate-700 dark:text-slate-300">{act.action.replace(/_/g, ' ')} · <span className="text-slate-400">{act.entityType}</span></span>
-                  <span className="text-slate-400">{new Date(act.createdAt).toLocaleTimeString('en-IN')}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+        <div className="stack">
+          <section className="token-panel"><small>Inpatient occupancy</small><strong>{m.occupiedBeds} / {m.totalBeds}</strong><progress value={m.occupiedBeds} max={m.totalBeds||1}/><p>{m.availableBeds} beds available</p></section>
+          <section className="card inset"><h2>Workforce · {m.totalEmployees}</h2>
+            <BarRow label="On duty" n={m.employeesWorking} total={m.totalEmployees}/><BarRow label="On leave" n={m.employeesOnLeave} total={m.totalEmployees}/><BarRow label="No attendance" n={m.employeesAbsent} total={m.totalEmployees}/>
+            <div className="line">Doctors on duty <b>{m.doctorsOnDuty}</b></div><div className="line">Nurses on duty <b>{m.nursesOnDuty}</b></div>
+          </section>
+          <section className="card inset"><h2>Quick access</h2>{user?.role==='CHIEF_DOCTOR_OWNER'&&!user.hospital?.expires&&<Link href="/onboarding" className="line">Hospital setup <ChevronRight size={16}/></Link>}{user?.role==='CHIEF_DOCTOR_OWNER'&&<Link href="/dashboard/accounts" className="line">Employee accounts <ChevronRight size={16}/></Link>}{[['qr','Attendance','attendance:qr'],['hr','Employees','hr:employees'],['billing','Finance','billing:read'],['extended','Hospital operations','ops:extended'],['wards','Beds and wards','wards:manage']].map(([path,title,perm])=>can(perm)&&<Link className="line" key={path} href={path==='wards'?'/dashboard/wards':'/dashboard/operations?tab='+path}>{title}<ChevronRight size={16}/></Link>)}</section>
         </div>
-      )}
-    </DashboardShell>
-  );
+      </div></>}
+    </div>:<div className="work">
+      <header className="page-head">
+        <div><small>{frontDesk?'Reception':nursing?'Nursing station':'Clinical workspace'}</small><h1>{greeting}, {user?.fullName.split(' ').slice(0,user?.role==='CHIEF_DOCTOR_OWNER'||user?.doctorId?2:1).join(' ')}</h1><p>{when} {me&&<span className="chip">● {me.onBreak?'On break':me.isAvailable?'Available':'Unavailable'}</span>}</p></div>
+        <div className="actions">
+          {frontDesk&&<Link href="/dashboard/patients" className="btn-primary">Patient directory</Link>}
+          {nursing&&<Link href="/dashboard/wards" className="btn-primary">Ward rounds</Link>}
+          <input className="input" aria-label="Appointment date" type="date" value={date} onChange={e=>setDate(e.target.value||today)}/>
+          {user?.doctorId&&<button className="btn-secondary" disabled={!me||toggleBreak.isPending} onClick={()=>toggleBreak.mutate(!me?.onBreak,{onSuccess:()=>qc.invalidateQueries({queryKey:['doctor-status']})})}><Coffee size={16}/>{me?.onBreak?'Resume':'Take break'}</button>}
+          <Link className="btn-primary" href="/queue-display" target="_blank"><PanelTop size={16}/>Waiting room</Link>
+        </div>
+      </header>
+      {(errMsg||queueError||statsError||toggleBreak.error)&&<p role="alert">{errMsg||toggleBreak.error?.message||'Unable to refresh the queue. Check your connection.'}</p>}
+      <div className="metrics">
+        <Metric icon={Users} label={registry?"Total patients":"New registrations"} value={registry?.total??s?.registeredToday} hint={registry?(s?.registeredToday??"–")+" new on this date":"Hospital-wide"}/>
+        <Metric icon={CircleCheck} label="Completed" value={s?.completed} hint={s?s.totalBooked+(s.totalBooked===1?' appointment':' appointments'):''}/>
+        <Metric icon={Clock} label="Waiting" value={s?.waiting} hint={s?.estimatedWaitMinutes?'Est. '+s.estimatedWaitMinutes+' min':'Checked in'}/>
+        <Metric icon={CalendarDays} label="Remaining" value={s?.remaining} hint={s?s.notCheckedIn+' yet to arrive':''}/>
+      </div>
+      <div className="overview">
+        <div className="stack">
+          <section className="card queue">
+            <div className="between inset"><h2>Patient queue <span className="count">{appointments.length}</span></h2>
+              {!!s?.emergency&&<span className="urgent"><AlertTriangle size={14}/>{s.emergency} emergency</span>}
+            </div>
+            <div className="filters">{['All','Waiting','Upcoming','Completed'].map(f=><button key={f} aria-pressed={view===f} onClick={()=>setView(f)}>{f}</button>)}</div>
+            {isLoading?<div className="skeleton" role="status">Loading queue…</div>:!rows.length?<div className="empty">No appointments in this view.</div>:rows.map(a=>{
+              const token=a.queueToken;
+              const urgent=token?.priority==='EMERGENCY'||a.visitType==='EMERGENCY';
+              return <div key={a.id} className={'queue-row '+(urgent?'priority':'')}>
+                <div className="number">{token?.tokenCode||'—'}<small>{a.slotTime}</small></div>
+                <div className="person"><span className="avatar">{initials(a.patient.fullName)}</span><div><b>{a.patient.fullName}</b><small>{a.doctor.department.name} · {a.doctor.employee.user.fullName}</small>
+                {(can("consultations:write")||nursing)&&a.patient.allergies.length>0&&<small className="risk">Allergy · {a.patient.allergies.join(', ')}</small>}</div></div>
+                <span className={'chip '+(urgent?'risk':'')} >{urgent?'Emergency · ':''}{words(token?.status||a.status)}</span>
+                <div className="actions">
+                  {!token&&a.status==='BOOKED'&&can('queue:manage')&&<button className="btn-secondary" disabled={checkIn.isPending} onClick={()=>checkIn.mutate({id:a.id,priority:urgent?'EMERGENCY':'NORMAL'})}>Check in</button>}
+                  {token&&['WAITING','MISSED'].includes(token.status)&&can('queue:manage')&&<button disabled={setTokenStatus.isPending} className="btn-secondary" onClick={()=>setTokenStatus.mutate({tokenId:token.id,status:'CALLED'})}><PhoneCall size={14}/>{token.status==='MISSED'?'Recall':'Call'}</button>}
+                  {token&&['WAITING','CALLED','IN_CONSULTATION'].includes(token.status)&&can('consultations:write')&&<Link className="btn-primary" href={'/dashboard/consult/'+a.id}>{a.status==='IN_CONSULTATION'?'Resume':'Consult'}<ChevronRight size={14}/></Link>}
+                </div></div>})}
+            <div className="queue-foot">{s?.checkedIn??'—'} checked in · {s?.missed??'—'} missed · {s?.cancelled??'—'} cancelled</div>
+          </section>
+          <section className="card inset"><div className="between"><h2>Recent activity</h2><Activity size={18}/></div>
+            {s?.recentActivity.slice(0,5).map(item=><div className="line capitalize" key={item.id}>{words(item.action)}<time>{new Date(item.createdAt).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</time></div>)}
+            {!s?.recentActivity.length&&<p className="empty">No activity recorded.</p>}
+          </section>
+        </div>
+        <div className="stack">
+          <section className="token-panel"><div className="between"><small>Now serving</small><Stethoscope size={21}/></div>
+            <strong>{s?.currentToken||'—'}</strong>
+            <p>{current?.patient.fullName||'No active consultation'}</p>
+            <div className="line">Next token <b>{s?.nextToken||'—'}</b></div>
+            <div className="between">Appointment progress <b>{pct}%</b></div><progress aria-label="Completion" max={100} value={pct}/>
+          </section>
+          <section className="card inset"><h2>Care priorities</h2>
+            <div className="line"><span><FlaskConical size={16}/>Pending labs</span><b>{s?.pendingLabReports??'—'}</b></div>
+            <div className="line"><span><BedDouble size={16}/>Inpatients</span><b>{s?.admittedPatients??'—'}</b></div>
+            <Link className="line" href="/dashboard/operations?tab=tasks"><span><ClipboardList size={16}/>Assigned tasks</span><b>{assigned.length}</b></Link>
+            {assigned.slice(0,3).map(t=><p key={t.id}>{t.title}</p>)}
+            {can('billing:read')&&s&&<div className="line">Net collections <b>{formatINR(s.todayRevenueMinor)}</b></div>}
+          </section>
+          <section className="card inset"><h2>Upcoming visits</h2>{upcoming.slice(0,5).map(a=><div className="line" key={a.id}><b>{a.slotTime}</b>{a.patient.fullName}</div>)}
+            {!upcoming.length&&<p className="empty">No arrivals expected.</p>}
+            <h3 className="mt-4">Follow-ups</h3>{upcoming.filter(a=>a.visitType==='FOLLOW_UP').map(a=><p key={a.id}>{a.slotTime} · {a.patient.fullName}</p>)}
+            {!upcoming.some(a=>a.visitType==='FOLLOW_UP')&&<p>No follow-up bookings pending.</p>}
+          </section>
+        </div>
+      </div>
+    </div>}
+  </DashboardShell>
 }

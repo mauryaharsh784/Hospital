@@ -1,5 +1,7 @@
 # Architecture & System Design — Niramaya Care Hospital OS
 
+**Multi-hospital revision** · See [hospital registration, isolation, audit and Windows setup](HOSPITALS.md). The earlier single-hospital setup applies to the legacy workspace. New owners use verified hospital registration.
+
 ## 1. Architectural Style: Modular Monolith
 
 We use an **npm workspaces monorepo** structured as a **Modular Monolith** with strict domain boundaries and event-driven cross-module communication via a **Transactional Outbox**.

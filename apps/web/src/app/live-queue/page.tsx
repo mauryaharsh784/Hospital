@@ -95,8 +95,8 @@ export default function LiveQueuePage() {
       <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Live OPD Token Tracker</h1>
-            <p className="mt-1 text-sm text-slate-500">Privacy-protected: token numbers only, never patient names or diagnoses.</p>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Track your visit</h1>
+            <p className="mt-1 text-sm text-slate-500">Use the token printed on your check-in slip. Only token numbers are shown.</p>
           </div>
           <div className="flex items-center gap-2">
             <span className={`badge ${connected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
@@ -110,13 +110,13 @@ export default function LiveQueuePage() {
         </div>
 
         {/* Lookup by Token Code */}
-        <form onSubmit={handleTrack} className="card mt-6 flex flex-col gap-3 p-5 sm:flex-row">
+        <form onSubmit={handleTrack} className="track mt-6 flex flex-col gap-3 p-5 sm:flex-row">
           <div className="relative flex-1">
             <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <input
-              value={searchCode}
+              aria-label="Token code" value={searchCode}
               onChange={(e) => setSearchCode(e.target.value)}
-              placeholder="Enter your token code (e.g., CAR-002)"
+              placeholder="Token · CAR-002"
               className="input pl-10 uppercase"
             />
           </div>
@@ -135,7 +135,7 @@ export default function LiveQueuePage() {
                 <div className="mt-1 text-4xl font-extrabold text-slate-900 dark:text-white">{tracked.tokenCode}</div>
                 <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">{tracked.doctorName} · {tracked.departmentName} ({tracked.roomNumber || 'OPD'})</div>
               </div>
-              <div className="grid grid-cols-3 gap-6 text-center">
+              <div className="grid sm:grid-cols-3 gap-4 text-center">
                 <div>
                   <div className="text-xs text-slate-500">Now Serving</div>
                   <div className="text-xl font-bold text-slate-900 dark:text-white">{tracked.currentToken || '—'}</div>
@@ -161,7 +161,7 @@ export default function LiveQueuePage() {
 
         {isError ? (
           <div className="card mt-6 p-10 text-center text-sm text-slate-500">
-            Live queue API is currently unreachable. Reconnecting automatically...
+            Queue updates are unavailable. We’ll keep trying.
           </div>
         ) : (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
